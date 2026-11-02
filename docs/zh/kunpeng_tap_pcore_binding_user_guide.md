@@ -1,8 +1,10 @@
-# Kunpeng-TAP Pcore Binding插件 用户指南
+# 鲲鹏物理核拓扑绑核插件 用户指南
+
+本文档介绍鲲鹏物理核拓扑绑核插件，说明如何以DaemonSet方式部署该插件、配置参数并检查Pod的物理核绑定结果，适用于在Kata机密容器场景使用Kata Pod的用户。
 
 ## 简介
 
-Kunpeng-TAP Pcore Binding插件是Kunpeng-TAP面向Kata机密容器场景提供的物理核绑定插件。Kunpeng-TAP提供通用的容器CPU、内存等资源拓扑亲和能力，本插件在此基础上针对Kata Pod提供更细粒度的物理核绑定能力，通过NRI接入containerd，将符合白名单条件的Pod的2个逻辑CPU收敛到同一个物理核心的SMT sibling pair。插件可独立部署，不依赖Kunpeng-TAP主程序。
+鲲鹏物理核拓扑绑核（Kunpeng-TAP Pcore Binding）插件是Kunpeng-TAP面向Kata机密容器场景提供的物理核绑定插件。Kunpeng-TAP提供通用的容器CPU、内存等资源拓扑亲和能力，本插件在此基础上针对Kata Pod提供更细粒度的物理核绑定能力，通过NRI接入containerd，将符合白名单条件的Pod的2个逻辑CPU收敛到同一个物理核心的SMT sibling pair。插件可独立部署，不依赖Kunpeng-TAP主程序。
 
 本文说明如何以DaemonSet方式部署和使用`kunpeng-tap-pcore-binding`。文中的containerd、Kata、cloud-hypervisor和arm64节点信息是当前已验证的测试条件。用户可在相同或等价条件下按本文步骤完成部署、参数配置和绑定结果检查。
 
@@ -135,7 +137,7 @@ containerd中需要存在与RuntimeClass handler同名的runtime配置。contain
     ConfigPath = '/opt/kata/share/defaults/kata-containers/configuration-clh.toml'
 ```
 
-containerd 1.7仍使用`io.containerd.grpc.v1.cri`作为CRI插件名称，不能直接使用上述containerd 2.x配置。containerd 1.7使用如下配置。
+containerd v1.7仍使用`io.containerd.grpc.v1.cri`作为CRI插件名称，不能直接使用上述containerd 2.x配置。containerd v1.7使用如下配置。
 
 ```toml
 [plugins.'io.containerd.grpc.v1.cri'.containerd.runtimes.kata-clh]
@@ -299,7 +301,7 @@ done
 
 输出示例如下。
 
-```text
+```output
 kata-clh-cpuset-scale-56b8466877-254rp 0-1
 kata-clh-cpuset-scale-56b8466877-262nc 2-3
 kata-clh-cpuset-scale-56b8466877-26kwr 4-5
@@ -382,7 +384,7 @@ END {
 
 100个Pod测试通过时应看到如下结果。
 
-```text
+```output
 pods 100
 unique_pairs 100
 duplicate_pairs 0
