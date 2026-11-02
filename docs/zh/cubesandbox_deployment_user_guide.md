@@ -1,5 +1,7 @@
 # CubeSandbox鲲鹏适配和优化 用户指南
 
+本文档介绍CubeSandbox在鲲鹏950服务器上的适配与优化，涵盖环境要求检查、CubeSandbox安装与核心服务检查、ARM64模板制作与快照验证，以及KVM irqbypass优化补丁和vNMI兼容限制，适用于需要在鲲鹏950服务器上部署和使用CubeSandbox的用户。
+
 ## 简介
 
 CubeSandbox是基于RustVMM和KVM的沙箱系统。在鲲鹏服务器上部署时，CubeSandbox使用鲲鹏处理器提供的ARM64虚拟化能力运行MicroVM。
@@ -88,7 +90,7 @@ CubeSandbox从v0.5.0开始提供ARM64全栈支持。本文以已在ARM64环境�
 
 ## 注意事项
 
-- openEuler kernel [PR #27059](https://gitcode.com/openeuler/kernel/pull/27059)用于限制vNMI场景下`ICH_AP1Rn_EL2`仅执行64位访问。
+- [openEuler OLK-6.6 vNMI兼容补丁PR](https://gitcode.com/openeuler/kernel/pull/27059)用于限制vNMI场景下`ICH_AP1Rn_EL2`仅执行64位访问。
 - 只有目标内核已经合入ARM64 vNMI系列时，才需要检查是否包含该修复；未合入vNMI系列的内核不受该问题影响。
 - 当前CubeSandbox不支持ARM64 vNMI状态的64位保存和恢复，不得为Guest主动启用vNMI。
 - 生产环境启用前，应在测试节点完成安装、模板、Sandbox和快照验证。
@@ -499,11 +501,11 @@ KVM irqbypass原实现使用全局链表保存producer和consumer。注册或注
 
 #### 上游和下游补丁
 
-该优化的上游提交为[`8394b32faecd`](https://git.kernel.org/pub/scm/linux/kernel/git/torvalds/linux.git/commit/?id=8394b32faecd9c63b3c436e78e62519e9548e530)，首次包含在Linux v6.17中。
+该优化的上游提交为[Linux v6.17 irqbypass XArray提交](https://git.kernel.org/pub/scm/linux/kernel/git/torvalds/linux.git/commit/?id=8394b32faecd9c63b3c436e78e62519e9548e530)，首次包含在Linux v6.17中。
 
-对于尚未包含该优化的Linux 6.6内核，可以直接考虑合入BoostKit提供的[irqbypass XArray补丁](https://gitcode.com/boostkit/cloud-virtual/blob/br_bk26_630/kernel/kernel-6.6.0/irqbypass/%5Birqbypass%5Dkvm-irqbypass-xarray-v2.patch)。
+对于尚未包含该优化的Linux 6.6内核，可以直接考虑合入[BoostKit Linux 6.6 irqbypass XArray补丁](https://gitcode.com/boostkit/cloud-virtual/blob/br_bk26_630/kernel/kernel-6.6.0/irqbypass/%5Birqbypass%5Dkvm-irqbypass-xarray-v2.patch)。
 
-补丁合入方法可参考openEuler [PR #26321](https://gitcode.com/openeuler/kernel/pull/26321)及其提交[`c51917e52d7f`](https://gitcode.com/openeuler/kernel/commit/c51917e52d7f267f75adeeeb747ce967adf6989b)。
+补丁合入方法可参考[openEuler irqbypass XArray合入参考PR](https://gitcode.com/openeuler/kernel/pull/26321)及其提交[openEuler OLK-6.6 irqbypass XArray适配参考提交](https://gitcode.com/openeuler/kernel/commit/c51917e52d7f267f75adeeeb747ce967adf6989b)。
 
 合入前应由操作系统或内核维护人员确认目标内核基线与补丁适配。
 
@@ -511,13 +513,13 @@ KVM irqbypass原实现使用全局链表保存producer和consumer。注册或注
 
 CubeSandbox v0.5.1在ARM64 vGIC快照中以32位数据保存和恢复`ICC_AP1Rn_EL1`。目标内核未合入vNMI系列时只使用低32位，不存在该兼容问题。
 
-如果目标内核合入了[vNMI patchset](https://mailweb.openeuler.org/archives/list/kernel@openeuler.org/thread/ZRW2NMY5DXWIF25JSZRHM7W7XFC3RTQH/)，并在支持FEAT_NMI的宿主机上向Guest启用vNMI，可能触发兼容问题。
+如果目标内核合入了[ARM64 KVM vNMI patchset](https://mailweb.openeuler.org/archives/list/kernel@openeuler.org/thread/ZRW2NMY5DXWIF25JSZRHM7W7XFC3RTQH/)，并在支持FEAT_NMI的宿主机上向Guest启用vNMI，可能触发兼容问题。
 
 `ICH_AP1Rn_EL2`高32位中的NMI优先级状态可能无法被CubeSandbox完整保存和恢复。
 
 只有确认目标内核包含vNMI系列时，才需要处理该兼容问题。
 
-可以直接考虑合入BoostKit提供的[vNMI兼容补丁](https://gitcode.com/boostkit/cloud-virtual/blob/br_bk26_630/kernel/kernel-6.6.0/%5Bkvm%5Darm64-vgic-v3-Restrict-ICH_AP1Rn_EL2-accesses-to-64-bit-only-with-vNMI.patch)。
+可以直接考虑合入[BoostKit ARM64 vNMI兼容补丁](https://gitcode.com/boostkit/cloud-virtual/blob/br_bk26_630/kernel/kernel-6.6.0/%5Bkvm%5Darm64-vgic-v3-Restrict-ICH_AP1Rn_EL2-accesses-to-64-bit-only-with-vNMI.patch)。
 
 补丁合入方法可参考openEuler kernel [PR #27059](https://gitcode.com/openeuler/kernel/pull/27059)。
 

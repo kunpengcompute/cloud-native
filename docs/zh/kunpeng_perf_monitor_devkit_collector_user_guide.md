@@ -1,6 +1,6 @@
 # 鲲鹏性能指标监控插件 用户指南
 
-本文档介绍鲲鹏性能指标监控插件(下文简称kunpeng-perf-monitor），说明环境准备、部署、配置、指标查询和故障处理方法，适用于需要在鲲鹏服务器Kubernetes集群上部署节点性能监控组件的用户。
+本文档介绍鲲鹏性能指标监控插件（下文简称kunpeng-perf-monitor），说明环境准备、部署、配置、指标查询和故障处理方法，适用于需要在鲲鹏服务器Kubernetes集群上部署节点性能监控组件的用户。
 
 ## 简介<a name="devkit-collector-introduction"></a>
 
@@ -52,7 +52,7 @@ DevKit Collector是kunpeng-perf-monitor中基于[Kunpeng DevKit Tuner CLI](https
 
 |软件|版本或要求|获取方式|备注|
 |--|--|--|--|
-|操作系统|openEuler 24.03 LTS SP3|[openEuler 24.03 LTS SP3下载页面](https://www.openeuler.org/zh/download/archive/detail/?version=openEuler%2024.03%20LTS%20SP3)?version=openEuler%2024.03%20LTS%20SP3)||
+|操作系统|openEuler 24.03 LTS SP3|[openEuler 24.03 LTS SP3下载页面](https://www.openeuler.org/zh/download/archive/detail/?version=openEuler%2024.03%20LTS%20SP3)||
 |Kubernetes|1.28.14|可参考[sealos部署k8s集群](https://sealos.run/docs/advanced/k8s/getting-started)进行快速部署。|DevKit Collector运行环境|
 |containerd|1.7.13|使用sealos安装k8s v1.28.14时一同安装|Kubernetes容器运行时|
 |Go|推荐 1.25.0|[Go官方下载页面](https://go.dev/dl/)|若官方链接下载速度太慢可替换为其他可信的国内下载源|
