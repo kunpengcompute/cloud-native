@@ -1,4 +1,6 @@
-# kunpeng-perf-monitor DevKit Collector用户指南
+# 鲲鹏性能指标监控插件 用户指南
+
+本文档介绍鲲鹏性能指标监控插件(下文简称kunpeng-perf-monitor），说明环境准备、部署、配置、指标查询和故障处理方法，适用于需要在鲲鹏服务器Kubernetes集群上部署节点性能监控组件的用户。
 
 ## 简介<a name="devkit-collector-introduction"></a>
 
@@ -50,12 +52,12 @@ DevKit Collector是kunpeng-perf-monitor中基于[Kunpeng DevKit Tuner CLI](https
 
 |软件|版本或要求|获取方式|备注|
 |--|--|--|--|
-|操作系统|openEuler 24.03 LTS SP3|[获取链接](https://www.openeuler.org/zh/download/archive/detail/?version=openEuler%2024.03%20LTS%20SP3)||
+|操作系统|openEuler 24.03 LTS SP3|[openEuler 24.03 LTS SP3下载页面](https://www.openeuler.org/zh/download/archive/detail/?version=openEuler%2024.03%20LTS%20SP3)?version=openEuler%2024.03%20LTS%20SP3)||
 |Kubernetes|1.28.14|可参考[sealos部署k8s集群](https://sealos.run/docs/advanced/k8s/getting-started)进行快速部署。|DevKit Collector运行环境|
 |containerd|1.7.13|使用sealos安装k8s v1.28.14时一同安装|Kubernetes容器运行时|
-|Go|推荐 1.25.0|[获取链接](https://go.dev/dl/)|若官方链接下载速度太慢可替换为其他可信的国内下载源|
+|Go|推荐 1.25.0|[Go官方下载页面](https://go.dev/dl/)|若官方链接下载速度太慢可替换为其他可信的国内下载源|
 |Docker|18.09.0|yum安装|用于构建kunpeng-perf-monitor镜像|
-|kube-prometheus|release-0.16|参考[官方社区](https://github.com/prometheus-operator/kube-prometheus/tree/release-0.16)进行安装和部署|Prometheus模式的前置环境|
+|kube-prometheus|release-0.16|参考[kube-prometheus release-0.16官方文档](https://github.com/prometheus-operator/kube-prometheus/tree/release-0.16)进行安装和部署|Prometheus模式的前置环境|
 
 Docker只用于构建`kunpeng-perf-monitor`镜像，Kubernetes节点使用containerd作为底层的容器运行时。
 
@@ -191,7 +193,7 @@ Go版本推荐 1.25，Docker daemon应处于可用状态。
     kubectl delete -f config/kunpeng-perf-monitor/k8s/devkit-prometheus/deployment.yaml --ignore-not-found
     ```
 
-3. 部署NodePort独立模式的Devkit Collector。
+3. 部署NodePort独立模式的DevKit Collector。
 
     ```bash
     kubectl apply -f config/kunpeng-perf-monitor/k8s/deployment-devkit.yaml
@@ -214,7 +216,7 @@ Go版本推荐 1.25，Docker daemon应处于可用状态。
 
     每个符合条件的节点应运行一个`Running`且`Ready`的Pod。Service类型应为`NodePort`，端口应包含`9100:30010/TCP`。类似如下输出：
 
-    ```bash
+    ```output
     NAME                                         DESIRED   CURRENT   READY   UP-TO-DATE   AVAILABLE   NODE SELECTOR              AGE   CONTAINERS             IMAGES                     SELECTOR
     daemonset.apps/kunpeng-perf-monitor-devkit   1         1         1       1            1           kubernetes.io/arch=arm64   43h   kunpeng-perf-monitor   kunpeng-perf-monitor:1.0   app.kubernetes.io/component=devkit-collector,app.kubernetes.io/name=kunpeng-perf-monitor
 
@@ -271,7 +273,7 @@ Go版本推荐 1.25，Docker daemon应处于可用状态。
 
 ### 验证指标采集<a name="devkit-collector-first-verification"></a>
 
-DevKit Collector启动后会立即开始首次采集。TopDown和Memory在同一个Pod中串行执行，建议在Pod就绪后等待约 15 秒，再检查指标。
+DevKit Collector启动后会立即开始首次采集。TopDown和Memory在同一个Pod中串行执行，建议在Pod就绪后等待约15秒，再检查指标。
 
 **NodePort独立模式<a name="devkit-collector-nodeport-verification"></a>**
 
@@ -285,7 +287,7 @@ DevKit Collector启动后会立即开始首次采集。TopDown和Memory在同一
 
     参考输出：
 
-    ```bash
+    ```output
     NAME     STATUS   ROLES                  AGE   VERSION    INTERNAL-IP     EXTERNAL-IP   OS-IMAGE                    KERNEL-VERSION                             CONTAINER-RUNTIME
     master   Ready    control-plane,worker   22d   v1.28.14   192.168.122.2   <none>        openEuler 24.03 (LTS-SP3)   6.6.0   containerd://1.6.22.28
     ```
@@ -301,7 +303,7 @@ DevKit Collector启动后会立即开始首次采集。TopDown和Memory在同一
 
     默认system采集范围下，回显中应包含以下指标。
 
-    ```text
+    ```output
     kunpeng_node_devkit_topdown_collection_success{target="system",target_type="system"} 1
     kunpeng_node_devkit_memory_collection_success{period_milliseconds="1000",target="system",target_type="system"} 1
     ```
@@ -373,7 +375,7 @@ DevKit Collector启动后会立即开始首次采集。TopDown和Memory在同一
 - 在集群内访问Prometheus时，`<prometheus-address>`即为Service的`CLUSTER-IP`，`<port>`填写Service端口。
 - 通过NodePort从集群外访问Prometheus时，`<prometheus-address>`填写节点的`INTERNAL-IP`，`<port>`填写`PORT(S)`中冒号后的NodePort。节点地址可以通过`kubectl get node <node-name> -o wide`确认。
 
-1. 将`<prometheus-address>:<port>`替换为上一步确认的实际地址和端口，查询active target。
+2. 将`<prometheus-address>:<port>`替换为上一步确认的实际地址和端口，查询active target。
 
     ```bash
     curl -fsS 'http://<prometheus-address>:<port>/api/v1/targets?state=active' | \
@@ -384,7 +386,7 @@ DevKit Collector启动后会立即开始首次采集。TopDown和Memory在同一
 
     应有类似如下结果：
 
-    ```bash
+    ```output
     {
       "scrapeUrl": "http://<pod-ip>:9100/metrics",
       "health": "up",
@@ -545,7 +547,7 @@ topdown:
 
    预期输出：
 
-   ```bash
+   ```output
     - name: DEVKIT_COLLECT_INTERVAL
       value: "30"
    ```
