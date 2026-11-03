@@ -375,7 +375,7 @@ DevKit Collector启动后会立即开始首次采集。TopDown和Memory在同一
 - 在集群内访问Prometheus时，`<prometheus-address>`即为Service的`CLUSTER-IP`，`<port>`填写Service端口。
 - 通过NodePort从集群外访问Prometheus时，`<prometheus-address>`填写节点的`INTERNAL-IP`，`<port>`填写`PORT(S)`中冒号后的NodePort。节点地址可以通过`kubectl get node <node-name> -o wide`确认。
 
-2. 将`<prometheus-address>:<port>`替换为上一步确认的实际地址和端口，查询active target。
+1. 将`<prometheus-address>:<port>`替换为上一步确认的实际地址和端口，查询active target。
 
     ```bash
     curl -fsS 'http://<prometheus-address>:<port>/api/v1/targets?state=active' | \
