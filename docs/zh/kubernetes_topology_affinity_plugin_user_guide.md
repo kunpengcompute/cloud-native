@@ -388,12 +388,9 @@ Kunpeng TAP允许在部署Pod时指定CPU资源需求，系统将自动按NUMA�
     3. 依据 _CONTAINER ID_ 查询目标容器的部署参数 _CpusetCpus_ ，该参数表示容器的可调度CPU范围。
 
         ```shell
-docker inspect bf32de0d09fe | grep "CpusetCpus"
-```
-
-```output
-"CpusetCpus": "0-23",
-```
+        # docker inspect bf32de0d09fe | grep "CpusetCpus"
+                    "CpusetCpus": "0-23",
+        ```
 
         如果启用了内存绑定功能，可以通过如下命令查看，注意其取值表示节点的编号：
 

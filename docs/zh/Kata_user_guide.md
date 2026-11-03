@@ -269,13 +269,13 @@ Nydus是一种容器镜像加速方案，可显著提升Kata容器的镜像拉�
 
 1. 创建服务配置文件。
 
-    ```ini
+    ```shell
     vim /etc/systemd/system/containerd-nydus-grpc.service
     ```
 
 2. 增加以下内容并保存。
 
-    ```bash
+    ```shell
     [Unit] 
     Description=Nydus containerd snapshotter 
     After=network.target 
@@ -411,11 +411,9 @@ Nydus是一种容器镜像加速方案，可显著提升Kata容器的镜像拉�
 
 2. 检查是否成功创建。
 
-    ```bash
-    kubectl get runtimeclass
-    ```
-
     ```output
+    # kubectl get runtimeclass 
+
      NAME           HANDLER   AGE
      kata-runtime   kata      16m
     ```
@@ -628,7 +626,7 @@ Kata Containers每个Pod都是一个cloud-hypervisor进程，这对宿主机的�
 
 3. 部署并分批扩容。
 
-    ```bash
+    ```shell
     kubectl apply -f kata-sandbox-1000.yaml
     kubectl -n kata-scale rollout status deployment/kata-sandbox-1000
 
@@ -644,7 +642,7 @@ Kata Containers每个Pod都是一个cloud-hypervisor进程，这对宿主机的�
 
 4. 检查Pod运行状态。
 
-    ```bash
+    ```shell
     kubectl -n kata-scale get pods -o wide
     kubectl -n kata-scale get pods --field-selector=status.phase=Running --no-headers | wc -l
     ```
@@ -653,13 +651,13 @@ Kata Containers每个Pod都是一个cloud-hypervisor进程，这对宿主机的�
 
 5. 检查Kata虚拟机进程数量。
 
-    ```bash
+    ```shell
     ps -ef | grep cloud-hypervisor | grep -v grep | wc -l
     ```
 
     该数量应接近Running状态Pod数量。若数量明显偏少，请通过如下命令查看失败原因。
 
-    ```bash
+    ```shell
     kubectl -n kata-scale get events --sort-by=.lastTimestamp
     kubectl -n kata-scale describe pod <pod-name>
     journalctl -u kubelet -f
@@ -668,7 +666,7 @@ Kata Containers每个Pod都是一个cloud-hypervisor进程，这对宿主机的�
 
 6. 验证完成后清理测试资源。
 
-    ```bash
+    ```shell
     kubectl delete namespace kata-scale
     ```
     
