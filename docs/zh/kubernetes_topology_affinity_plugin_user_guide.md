@@ -1,5 +1,7 @@
 # 鲲鹏拓扑亲和插件 用户指南
 
+本文档介绍鲲鹏拓扑亲和插件（Kunpeng TAP）的部署与使用方法，涵盖环境要求、源代码编译、systemd与容器化两种部署方式及Pod资源分配验证，适用于在openEuler操作系统的服务器上优化K8s容器NUMA亲和性的用户。
+
 ## 介绍<a name="ZH-CN_TOPIC_0000002525264761"></a>
 
 ### 简介<a name="ZH-CN_TOPIC_0000002525344727"></a>
@@ -47,7 +49,7 @@ Kunpeng TAP插件架构采取请求代理的方式实现，插件针对Kubelet�
 
 本文基于openEuler环境提供指导，在正式操作前请确保软硬件均满足要求。
 
-**表 1** 硬件要求<a id="硬件要求"></a>
+**表 2** 硬件要求<a id="硬件要求"></a>
 
 |项目|说明|
 |--|--|
@@ -333,7 +335,7 @@ Kunpeng TAP插件架构采取请求代理的方式实现，插件针对Kubelet�
 
 Kunpeng TAP允许在部署Pod时指定CPU资源需求，系统将自动按NUMA亲和性分配资源。通过编写YAML文件并指定节点选择器，可以将Pod部署到特定节点上。成功部署插件后，只需在部署其他Pod时指定CPU资源的request和limit值，系统将自动按照NUMA亲和性原则进行资源分配。
 
-以下为部署一个单容器Pod的YAML文件示例，供用户参考。该Pod请求的CPU资源最小值为4核，最大值为8核，内存固定为4G，容器使用busybox作为镜像。
+以下为部署一个单容器Pod的YAML文件示例，供用户参考。该Pod请求的CPU资源最小值为4核，最大值为8核，内存固定为4Gi，容器使用busybox作为镜像。
 
 1. 创建YAML文件，例如example.yaml，并在YAML文件中写入以下配置。
 
@@ -386,9 +388,12 @@ Kunpeng TAP允许在部署Pod时指定CPU资源需求，系统将自动按NUMA�
     3. 依据 _CONTAINER ID_ 查询目标容器的部署参数 _CpusetCpus_ ，该参数表示容器的可调度CPU范围。
 
         ```shell
-        # docker inspect bf32de0d09fe | grep "CpusetCpus"
-                    "CpusetCpus": "0-23",
-        ```
+docker inspect bf32de0d09fe | grep "CpusetCpus"
+```
+
+```output
+"CpusetCpus": "0-23",
+```
 
         如果启用了内存绑定功能，可以通过如下命令查看，注意其取值表示节点的编号：
 
@@ -506,3 +511,9 @@ Kunpeng TAP允许在部署Pod时指定CPU资源需求，系统将自动按NUMA�
 |NUMA|Non-Uniform Memory Access|非统一内存访问|
 |Kunpeng TAP|Kunpeng Topology Affinity Plugin|鲲鹏拓扑亲和插件|
 |NRI|Node Resource Interface|节点资源接口|
+
+## 修订记录
+
+   | 文档版本 | 发布日期   | 修改说明         |
+   | -------- | ---------- | ---------------- |
+   | 01       | 2026-03-30 | 第一次正式发布。 |
