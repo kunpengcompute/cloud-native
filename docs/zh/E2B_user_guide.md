@@ -1,5 +1,7 @@
 # E2B部署指南
 
+本文档介绍E2B管理平台在鲲鹏ARM架构上的部署，涵盖环境准备、软件安装、服务部署、配置修改、服务验证和资源调整方法，适用于本地部署和运维人员。
+
 ## 概述
 
 ### 简介
@@ -83,7 +85,7 @@ E2B 管理平台的核心能力包括：
 | `MINIO_PORT` | `9000` | MinIO服务端口；单机部署无需MinIO。 |
 | `MINIO_CONSOLE_PORT` | `9001` | MinIO控制台端口；单机部署无需MinIO。 |
 | `HARBOR_HTTP_PORT` | `2900` | Harbor服务端口，可通过`server_ip:2900`访问Harbor管理系统。 |
-| `NOMAD_PORT` | `4646` | Nomad服务端口，可通过`server_ip:4646`访问Nomad管理系统。 |
+| `NOMAD_PORT` | `4646` | Nomad服务端口，可通过`server_ip:4646`访问Nomad管理页面。 |
 | `NOMAD_HTTP_PORT` | `4646` | Nomad健康检查端口。 |
 | `CONSUL_HTTP_PORT` | `8500` | Consul健康检查端口。 |
 
