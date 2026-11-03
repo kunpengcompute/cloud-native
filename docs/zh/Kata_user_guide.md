@@ -1,5 +1,7 @@
 # Kata部署指南
 
+本文档介绍Kata Containers的安装、配置及验证，结合Nydus镜像加速方案实现容器镜像分发，适用于在鲲鹏ARM架构环境中部署Kata Containers的用户。
+
 ## 简介
 
 Kata Containers是一个开源的容器运行时项目，旨在将容器的轻量级特性与虚拟机的安全性隔离优势相结合。Kata Containers通过为每个Pod或容器启动一个轻量级虚拟机（VM），利用硬件虚拟化技术（如KVM）提供强隔离，同时兼容OCI（Open Container Initiative）和Kubernetes容器编排生态。本文档基于鲲鹏ARM架构环境，指导用户完成Kata Containers的安装、配置及验证，并结合Nydus镜像加速方案实现高效的容器镜像分发。
@@ -56,49 +58,49 @@ Kata Containers是一个开源的容器运行时项目，旨在将容器的轻�
 </td>
 <td class="cellrowborder" valign="top" width="38.38383838383838%" headers="mcps1.2.4.1.2 "><p id="p266mcpsimp">openEuler 24.03 LTS SP3</p>
 </td>
-<td class="cellrowborder" valign="top" width="35.35353535353536%" headers="mcps1.2.4.1.3 "><p id="p268mcpsimp"><a href="https://mirrors.huaweicloud.com/openeuler/openEuler-24.03-LTS-SP3/ISO/aarch64/openEuler-24.03-LTS-SP3-everything-aarch64-dvd.iso" target="_blank" rel="noopener noreferrer">获取链接</a></p>
+<td class="cellrowborder" valign="top" width="35.35353535353536%" headers="mcps1.2.4.1.3 "><p id="p268mcpsimp"><a href="https://mirrors.huaweicloud.com/openeuler/openEuler-24.03-LTS-SP3/ISO/aarch64/openEuler-24.03-LTS-SP3-everything-aarch64-dvd.iso" target="_blank" rel="noopener noreferrer">openEuler镜像下载页</a></p>
 </td>
 </tr>
 <tr id="row270mcpsimp"><td class="cellrowborder" valign="top" width="26.26262626262626%" headers="mcps1.2.4.1.1 "><p id="p272mcpsimp">Kubernetes</p>
 </td>
 <td class="cellrowborder" valign="top" width="38.38383838383838%" headers="mcps1.2.4.1.2 "><p id="p274mcpsimp">1.28.14</p>
 </td>
-<td class="cellrowborder" valign="top" width="35.35353535353536%" headers="mcps1.2.4.1.3 "><p id="p276mcpsimp"><a href="https://www.hikunpeng.com/document/detail/zh/kunpengcpfs/ecosystemEnable/Kubernetes/kunpengk8s_04_0001.html" target="_blank" rel="noopener noreferrer">获取链接</a></p>
+<td class="cellrowborder" valign="top" width="35.35353535353536%" headers="mcps1.2.4.1.3 "><p id="p276mcpsimp"><a href="https://www.hikunpeng.com/document/detail/zh/kunpengcpfs/ecosystemEnable/Kubernetes/kunpengk8s_04_0001.html" target="_blank" rel="noopener noreferrer">Kubernetes部署指南</a></p>
 </td>
 </tr>
 <tr id="row278mcpsimp"><td class="cellrowborder" valign="top" width="26.26262626262626%" headers="mcps1.2.4.1.1 "><p id="p280mcpsimp">Containerd</p>
 </td>
 <td class="cellrowborder" valign="top" width="38.38383838383838%" headers="mcps1.2.4.1.2 "><p id="p282mcpsimp">1.7.27</p>
 </td>
-<td class="cellrowborder" valign="top" width="35.35353535353536%" headers="mcps1.2.4.1.3 "><p id="p284mcpsimp"><a href="https://www.hikunpeng.com/document/detail/zh/kunpengcpfs/ecosystemEnable/Containerd/kunpengcontainerd_03_0001.html" target="_blank" rel="noopener noreferrer">获取链接</a></p>
+<td class="cellrowborder" valign="top" width="35.35353535353536%" headers="mcps1.2.4.1.3 "><p id="p284mcpsimp"><a href="https://www.hikunpeng.com/document/detail/zh/kunpengcpfs/ecosystemEnable/Containerd/kunpengcontainerd_03_0001.html" target="_blank" rel="noopener noreferrer">Containerd安装指南</a></p>
 </td>
 </tr>
 <tr id="row286mcpsimp"><td class="cellrowborder" valign="top" width="26.26262626262626%" headers="mcps1.2.4.1.1 "><p id="p288mcpsimp">Kata Containers</p>
 </td>
 <td class="cellrowborder" valign="top" width="38.38383838383838%" headers="mcps1.2.4.1.2 "><p id="p290mcpsimp">3.27.0</p>
 </td>
-<td class="cellrowborder" valign="top" width="35.35353535353536%" headers="mcps1.2.4.1.3 "><p id="p292mcpsimp"><a href="https://github.com/kata-containers/kata-containers/releases/tag/3.27.0" target="_blank" rel="noopener noreferrer">获取链接</a></p>
+<td class="cellrowborder" valign="top" width="35.35353535353536%" headers="mcps1.2.4.1.3 "><p id="p292mcpsimp"><a href="https://github.com/kata-containers/kata-containers/releases/tag/3.27.0" target="_blank" rel="noopener noreferrer">Kata Containers 3.27.0发布页</a></p>
 </td>
 </tr>
 <tr id="row294mcpsimp"><td class="cellrowborder" valign="top" width="26.26262626262626%" headers="mcps1.2.4.1.1 "><p id="p296mcpsimp">Nydus</p>
 </td>
 <td class="cellrowborder" valign="top" width="38.38383838383838%" headers="mcps1.2.4.1.2 "><p id="p298mcpsimp">2.4.0</p>
 </td>
-<td class="cellrowborder" valign="top" width="35.35353535353536%" headers="mcps1.2.4.1.3 "><p id="p300mcpsimp"><a href="https://github.com/dragonflyoss/nydus/releases/tag/v2.4.0" target="_blank" rel="noopener noreferrer">获取链接</a></p>
+<td class="cellrowborder" valign="top" width="35.35353535353536%" headers="mcps1.2.4.1.3 "><p id="p300mcpsimp"><a href="https://github.com/dragonflyoss/nydus/releases/tag/v2.4.0" target="_blank" rel="noopener noreferrer">Nydus 2.4.0发布页</a></p>
 </td>
 </tr>
 <tr id="row302mcpsimp"><td class="cellrowborder" valign="top" width="26.26262626262626%" headers="mcps1.2.4.1.1 "><p id="p304mcpsimp">Nydus Snapshotter</p>
 </td>
 <td class="cellrowborder" valign="top" width="38.38383838383838%" headers="mcps1.2.4.1.2 "><p id="p306mcpsimp">0.15.12</p>
 </td>
-<td class="cellrowborder" valign="top" width="35.35353535353536%" headers="mcps1.2.4.1.3 "><p id="p308mcpsimp"><a href="https://github.com/containerd/nydus-snapshotter/releases/tag/v0.15.12" target="_blank" rel="noopener noreferrer">获取链接</a></p>
+<td class="cellrowborder" valign="top" width="35.35353535353536%" headers="mcps1.2.4.1.3 "><p id="p308mcpsimp"><a href="https://github.com/containerd/nydus-snapshotter/releases/tag/v0.15.12" target="_blank" rel="noopener noreferrer">Nydus Snapshotter 0.15.12发布页</a></p>
 </td>
 </tr>
 <tr id="row6598192163914"><td class="cellrowborder" valign="top" width="26.26262626262626%" headers="mcps1.2.4.1.1 "><p id="p05981928393">Nerdctl</p>
 </td>
 <td class="cellrowborder" valign="top" width="38.38383838383838%" headers="mcps1.2.4.1.2 "><p id="p8599112153918">1.7.5</p>
 </td>
-<td class="cellrowborder" valign="top" width="35.35353535353536%" headers="mcps1.2.4.1.3 "><p id="p1859919203919"><a href="https://github.com/containerd/nerdctl/releases/tag/v1.7.5" target="_blank" rel="noopener noreferrer">获取连接</a></p>
+<td class="cellrowborder" valign="top" width="35.35353535353536%" headers="mcps1.2.4.1.3 "><p id="p1859919203919"><a href="https://github.com/containerd/nerdctl/releases/tag/v1.7.5" target="_blank" rel="noopener noreferrer">Nerdctl 1.7.5发布页</a></p>
 </td>
 </tr>
 </tbody>
@@ -110,7 +112,7 @@ Kata Containers是一个开源的容器运行时项目，旨在将容器的轻�
 
 1. 创建临时目录。
 
-    ```shell
+    ```ini
     mkdir ~/kata-temp
     ```
 
@@ -267,13 +269,13 @@ Nydus是一种容器镜像加速方案，可显著提升Kata容器的镜像拉�
 
 1. 创建服务配置文件。
 
-    ```shell
+    ```ini
     vim /etc/systemd/system/containerd-nydus-grpc.service
     ```
 
 2. 增加以下内容并保存。
 
-    ```shell
+    ```bash
     [Unit] 
     Description=Nydus containerd snapshotter 
     After=network.target 
@@ -392,7 +394,7 @@ Nydus是一种容器镜像加速方案，可显著提升Kata容器的镜像拉�
 
 ### 在Kubernetes中使能Kata
 
-1. 在k8s中创建RuntimeClass资源。
+1. 在Kubernetes中创建RuntimeClass资源。
 
     ```shell
     cat <<EOF | kubectl apply -f -  
@@ -409,9 +411,11 @@ Nydus是一种容器镜像加速方案，可显著提升Kata容器的镜像拉�
 
 2. 检查是否成功创建。
 
-    ```txt
-    # kubectl get runtimeclass 
+    ```bash
+    kubectl get runtimeclass
+    ```
 
+    ```output
      NAME           HANDLER   AGE
      kata-runtime   kata      16m
     ```
@@ -624,7 +628,7 @@ Kata Containers每个Pod都是一个cloud-hypervisor进程，这对宿主机的�
 
 3. 部署并分批扩容。
 
-    ```shell
+    ```bash
     kubectl apply -f kata-sandbox-1000.yaml
     kubectl -n kata-scale rollout status deployment/kata-sandbox-1000
 
@@ -640,7 +644,7 @@ Kata Containers每个Pod都是一个cloud-hypervisor进程，这对宿主机的�
 
 4. 检查Pod运行状态。
 
-    ```shell
+    ```bash
     kubectl -n kata-scale get pods -o wide
     kubectl -n kata-scale get pods --field-selector=status.phase=Running --no-headers | wc -l
     ```
@@ -649,13 +653,13 @@ Kata Containers每个Pod都是一个cloud-hypervisor进程，这对宿主机的�
 
 5. 检查Kata虚拟机进程数量。
 
-    ```shell
+    ```bash
     ps -ef | grep cloud-hypervisor | grep -v grep | wc -l
     ```
 
     该数量应接近Running状态Pod数量。若数量明显偏少，请通过如下命令查看失败原因。
 
-    ```shell
+    ```bash
     kubectl -n kata-scale get events --sort-by=.lastTimestamp
     kubectl -n kata-scale describe pod <pod-name>
     journalctl -u kubelet -f
@@ -664,6 +668,12 @@ Kata Containers每个Pod都是一个cloud-hypervisor进程，这对宿主机的�
 
 6. 验证完成后清理测试资源。
 
-    ```shell
+    ```bash
     kubectl delete namespace kata-scale
     ```
+    
+## 修订记录
+
+   | 文档版本 | 发布日期   | 修改说明         |
+   | -------- | ---------- | ---------------- |
+   | 01       | 2026-06-30 | 第一次正式发布。 |

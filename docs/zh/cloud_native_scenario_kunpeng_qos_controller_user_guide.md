@@ -1,5 +1,7 @@
 # 在离线混部插件 用户指南
 
+本文档介绍在离线混部插件kunpeng-qos-controller，通过QoSPolicy声明资源控制策略并在匹配节点创建、更新、删除resctrl控制组、将Pod进程绑定到对应控制组，实现节点级QoS资源管控，适用于需要在Kubernetes集群中统一管控节点本地resctrl、按业务类型为Pod分配不同QoS策略的用户。
+
 ## 简介
 
 `kunpeng-qos-controller`是一个以DaemonSet方式运行的节点本地Operator。用户通过`QoSPolicy`声明资源控制策略，控制器在匹配的节点上创建并配置`resctrl`控制组，将Pod进程绑定到对应控制组，并按需设置容器cgroup参数，从而实现节点级QoS资源管控。
@@ -39,7 +41,7 @@
 
 |软件|版本|获取地址|
 |--|--|--|
-|OS|openEuler 24.03 LTS SP2|[获取链接](https://www.openeuler.org/en/download/#openEuler%2024.03%20LTS%20SP2)|
+|OS|openEuler 24.03 LTS SP2|[openEuler 24.03 LTS SP2下载页面](https://www.openeuler.org/en/download/#openEuler%2024.03%20LTS%20SP2)|
 |Kubernetes|1.25.16|请参见《[Kubernetes 部署指南（CentOS&openEuler）](https://www.hikunpeng.com/document/detail/zh/kunpengcpfs/ecosystemEnable/Kubernetes/kunpengk8s_04_0001.html)》进行下载部署。|
 |Containerd|1.7.10|请参见《[Containerd 安装指南（CentOS 8.1&openEuler 20.03）](https://www.hikunpeng.com/document/detail/zh/kunpengcpfs/ecosystemEnable/Containerd/kunpengcontainerd_03_0001.html)》进行下载部署。|
 |Docker|18.0.9|通过配置Yum源方式安装|
@@ -251,7 +253,7 @@ kubectl -n qos-system exec -it "${POD#pod/}" -- cat /sys/fs/resctrl/offline-smal
 ```
 
 可能的回显结果如下，可以看到在`offline-small`控制组中的`tasks`中有相应的`pid`,说明`offline-small-nginx`已加入到`offline-small`控制组中。
-![图：验证](../images/kunpeng-qos-controller-pod-join-resctrl.png)
+![验证Pod加入控制组的终端回显，tasks文件中可见offline-small-nginx进程的pid](../images/kunpeng-qos-controller-pod-join-resctrl.png)
 
 #### 验证Pod是否正确设置了qos_level
 
@@ -260,7 +262,7 @@ kubectl exec -it offline-small-nginx -- cat /sys/fs/cgroup/cpu/cpu.qos_level
 ```
 
 可能的回显结果如下，可以看到`offline-small-nginx`的`cpu.qos_level`为`-1`,说明`offline-small-nginx`已加入到`offline-small`控制组中，且`cpu.qos_level`为`-1`
-![图：验证](../images/kunpeng-qos-controller-pod-qos-level.png)
+![验证cpu.qos_level取值的终端回显，offline-small-nginx的cpu.qos_level为-1](../images/kunpeng-qos-controller-pod-qos-level.png)
 
 ## 使用干扰检测功能
 
@@ -511,7 +513,7 @@ kubectl -n qos-system exec -it "${POD#pod/}" -- ls /sys/fs/resctrl
     ```
 
     可能的回显结果如下，可以看到查询不到相应的资源，说明已成功清理。
-    ![图：验证结果](../images/kunpeng-qos-controller-clean.png)
+    ![卸载后验证清理结果的终端回显，qospolicy查不到对象且resctrl目录中无offline-small](../images/kunpeng-qos-controller-clean.png)
 
     说明：如果已删除CRD，`kubectl get qospolicy`可能提示资源类型不存在，这是预期行为。
 

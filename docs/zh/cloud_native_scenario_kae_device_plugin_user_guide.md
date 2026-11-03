@@ -1,5 +1,7 @@
 # KAE Device Plugin 用户指南
 
+本文档介绍在使用openEuler操作系统的服务器中部署和使用KAE设备直通插件（KAE Device Plugin）的方法，涵盖编译插件、部署插件、KAE设备直通与QoS设置，适用于需要将KAE设备直通到容器以加速加解密和数据压缩的用户。
+
 ## 简介<a name="ZH-CN_TOPIC_0000002549772317"></a>
 
 本文主要介绍如何在使用openEuler操作系统的服务器中部署和使用KAE设备直通插件（KAE Device Plugin）。
@@ -30,11 +32,11 @@ KAE（Kunpeng Accelerator Engine，鲲鹏加速引擎）是基于鲲鹏处理器
 
 |软件|版本|获取地址|
 |--|--|--|
-|OS|openEuler 24.03 LTS SP2|[获取链接](https://www.openeuler.org/en/download/#openEuler%2024.03%20LTS%20SP2)|
+|OS|openEuler 24.03 LTS SP2|[openEuler 24.03 LTS SP2下载页面](https://www.openeuler.org/en/download/#openEuler%2024.03%20LTS%20SP2)|
 |Kubernetes|1.25.16|请参见《[Kubernetes 部署指南（CentOS&openEuler）](https://www.hikunpeng.com/document/detail/zh/kunpengcpfs/ecosystemEnable/Kubernetes/kunpengk8s_04_0001.html)》进行下载部署。|
 |Containerd|1.7.10|请参见《[Containerd 安装指南（CentOS 8.1&openEuler 20.03）](https://www.hikunpeng.com/document/detail/zh/kunpengcpfs/ecosystemEnable/Containerd/kunpengcontainerd_03_0001.html)》进行下载部署。|
 |Docker|18.0.9|通过配置Yum源方式安装|
-|kae-device-plugin|1.0.0|[获取链接](https://gitcode.com/boostkit/cloud-native)|
+|kae-device-plugin|1.0.0|[cloud-native代码仓库](https://gitcode.com/boostkit/cloud-native)|
 
 ## 编译插件<a name="ZH-CN_TOPIC_0000002549892317"></a>
 
@@ -42,7 +44,7 @@ KAE（Kunpeng Accelerator Engine，鲲鹏加速引擎）是基于鲲鹏处理器
 
 **编译前准备<a name="section523822632720"></a>**
 
-1. 请确保已经获取[操作系统和软件要求](#已验证的操作系统和软件版本)中的软件和代码。
+1. 请确保已经获取[已验证的操作系统和软件要求](#已验证的操作系统和软件版本)中的软件和代码。
 2. 使用如下命令查看计算节点上是否有KAE设备。
 
     ```shell
@@ -53,7 +55,7 @@ KAE（Kunpeng Accelerator Engine，鲲鹏加速引擎）是基于鲲鹏处理器
 
     - 如果有KAE相关设备可能的回显结果如下。
 
-        ![](figures/zh-cn_image_0000002549892321.png)
+        ![执行lspci筛选HPRE、SEC、ZIP后显示KAE加速设备条目的命令回显](figures/zh-cn_image_0000002549892321.png)
 
     - 如果没有结果输出，可能是当前计算节点没有安装License，请参见[获取License](https://www.hikunpeng.com/document/detail/zh/kunpengaccel/kae/kae/docs/zh/installation_guide.md#%E8%8E%B7%E5%8F%96license)安装对应的License。
 
@@ -65,7 +67,7 @@ KAE（Kunpeng Accelerator Engine，鲲鹏加速引擎）是基于鲲鹏处理器
 
     可能的回显如下，如果没有结果输出，可能是没有安装KAE相关驱动，请参见[源码安装](https://www.hikunpeng.com/document/detail/zh/kunpengaccel/kae/kae/docs/zh/installation_guide.md#%E6%96%B9%E5%BC%8F%E4%B8%80%EF%BC%9A%E6%BA%90%E7%A0%81%E5%AE%89%E8%A3%85)安装KAE驱动。
 
-    ![](figures/zh-cn_image_0000002518252552.png)
+    ![执行ls /sys/class/uacce后列出KAE加速器设备目录的命令回显](figures/zh-cn_image_0000002518252552.png)
 
 **操作步骤<a name="section972652218309"></a>**
 
@@ -93,7 +95,7 @@ KAE（Kunpeng Accelerator Engine，鲲鹏加速引擎）是基于鲲鹏处理器
 
     出现如下结果说明镜像已经编译成功。
 
-    ![](figures/zh-cn_image_0000002518412474.png)
+    ![执行docker images筛选kae-device-plugin后显示镜像已编译成功的回显](figures/zh-cn_image_0000002518412474.png)
 
 4. 将编译好的镜像导出为kae-device-plugin.tar。
 
@@ -127,7 +129,7 @@ KAE（Kunpeng Accelerator Engine，鲲鹏加速引擎）是基于鲲鹏处理器
 
     可能的回显如下，示例命令是为每个KAE设备创建4个VF，可根据实际需要进行调整。
 
-    ![](figures/zh-cn_image_0000002549772323.png)
+    ![执行python3 kae-init.py 4为每个KAE设备创建4个VF后的命令回显](figures/zh-cn_image_0000002549772323.png)
 
 2. 在控制节点上执行如下命令部署KAE Device Plugin。
 
@@ -144,7 +146,7 @@ KAE（Kunpeng Accelerator Engine，鲲鹏加速引擎）是基于鲲鹏处理器
 
     可能的回显结果如下。
 
-    ![](figures/zh-cn_image_0000002518412472.png)
+    ![执行kubectl get pod -n kae-system后列出kae-system命名空间Pod运行状态的回显](figures/zh-cn_image_0000002518412472.png)
 
 4. 查看是否已经纳管KAE相关设备。
 
@@ -154,7 +156,7 @@ KAE（Kunpeng Accelerator Engine，鲲鹏加速引擎）是基于鲲鹏处理器
 
     可能的回显如下。
 
-    ![](figures/zh-cn_image_0000002549772321.png)
+    ![执行kubectl describe node后节点可分配资源中出现KAE设备资源名的回显](figures/zh-cn_image_0000002549772321.png)
 
     发现当前计算节点可分配资源中已经有KAE相关设备，说明已经部署成功。
 
@@ -220,7 +222,7 @@ KAE（Kunpeng Accelerator Engine，鲲鹏加速引擎）是基于鲲鹏处理器
 
     回显如下所示，Pod是**Running**状态说明部署成功。
 
-    ```txt
+    ```output
     NAME       READY   STATUS    RESTARTS   AGE
     kae-test   1/1     Running   0          3h20m
     ```
@@ -236,7 +238,7 @@ KAE（Kunpeng Accelerator Engine，鲲鹏加速引擎）是基于鲲鹏处理器
 
 5. 发现“/dev”目录下有名为hisi\_hpre-x的设备说明KAE设备已经挂载成功。
 
-    ![](figures/zh-cn_image_0000002549892319.png)
+    ![进入Pod执行ls /dev后列出hisi_hpre-x等设备文件，表明KAE设备已挂载](figures/zh-cn_image_0000002549892319.png)
 
 ### 设置KAE设备QoS<a id="设置KAE设备QoS"></a>
 
@@ -290,7 +292,7 @@ KAE设备支持QoS（Quality of Service，服务质量）功能。通过设置Qo
 
     可能的回显如下，找到直通到容器中的KAE设备的PCI地址。
 
-    ![](figures/zh-cn_image_0000002549772325.png)
+    ![在容器内执行env后输出中显示KAE设备PCI地址的命令回显](figures/zh-cn_image_0000002549772325.png)
 
     根据得到的PCI地址读取如下文件查看QoS值是否与Annotation中声明的一致，**下面命令在物理机上执行**。
 
@@ -300,7 +302,7 @@ KAE设备支持QoS（Quality of Service，服务质量）功能。通过设置Qo
 
     可能的回显如下，发现与Annotation中声明的**qos.kae.kunpeng.com/hisi\_hpre: "500"** 一致，说明QoS设置成功。
 
-    ![](figures/zh-cn_image_0000002518252554.png)
+    ![执行cat读取alg_qos后返回500，与注解声明的QoS值一致的回显](figures/zh-cn_image_0000002518252554.png)
 
 ## （可选）卸载插件<a name="ZH-CN_TOPIC_0000002549892315"></a>
 
@@ -309,3 +311,9 @@ KAE设备支持QoS（Quality of Service，服务质量）功能。通过设置Qo
 ```shell
 kubectl delete -k kae-device-plugin/overlay/qos
 ```
+
+## 修订记录
+
+   | 文档版本 | 发布日期   | 修改说明         |
+   | -------- | ---------- | ---------------- |
+   | 01       | 2025-12-30 | 第一次正式发布。 
