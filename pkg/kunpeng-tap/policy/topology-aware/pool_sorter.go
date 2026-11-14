@@ -117,11 +117,11 @@ func (p *TopologyAwarePolicy) compareDepth(node1, node2 Node) (bool, bool) {
 	depth1, depth2 := node1.RootDistance(), node2.RootDistance()
 
 	if depth1 > depth2 {
-		klog.V(5).InfoS("Lower depth wins", "winner", node1.Name(), "failed", node2.Name())
+		klog.V(5).InfoS("Deeper node wins", "winner", node1.Name(), "failed", node2.Name())
 		return true, true // node1 wins, comparison complete
 	}
 	if depth2 > depth1 {
-		klog.V(5).InfoS("Lower depth wins", "winner", node2.Name(), "failed", node1.Name())
+		klog.V(5).InfoS("Deeper node wins", "winner", node2.Name(), "failed", node1.Name())
 		return false, true // node2 wins, comparison complete
 	}
 
