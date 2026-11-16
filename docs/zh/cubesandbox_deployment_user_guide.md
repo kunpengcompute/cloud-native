@@ -671,23 +671,18 @@ CONFIG_ARM64_TLBI_IPI=y
 
 ### CubeSandbox用户态优化
 
-以下优化随CubeSandbox组件交付。表中“来源与适配版本”的含义如下：
-
-- **来源：** 该优化首次合入或提交的位置，以及合入状态（社区`master`、BoostKit分支或待合入）。合入状态取自对应仓库的合并请求记录；未标注状态的项，以该仓库当前状态为准。
-- **适配：** 已针对哪个版本打包，以及该适配产物是否为独立移植。其中v0.5.1适配是面向本指南基线源码`a164417f497234a0d787cb328b0ae96480b1569b`单独移植并验证的补丁（`yuncongyue/CubeSandbox_6071`），属独立产物。
-- **已合入：** 只表示已进入对应主线或分支，不代表任何release默认包含该补丁或已完成运行验收。
+以下优化随CubeSandbox组件交付，统一以[BoostKit/CubeSandbox](https://gitcode.com/boostkit/CubeSandbox)的`v0.7.1`分支为载体。该分支基于社区v0.7.1 release（`31d911e`），在其上合入面向鲲鹏的优化补丁；分支中的功能不等于社区官方v0.7.1 release的默认行为。表中合入状态截至2026-11-16，“已合入”只表示已进入对应分支，不代表已完成运行验收。
 
 **表 5** 用户态优化项索引
 
-| 优化项 | 针对的瓶颈 | 来源与适配版本 | 使用边界 |
+| 优化项 | 针对的瓶颈 | BoostKit v0.7.1分支 | 社区上游 |
 | --- | --- | --- | --- |
-| 控制台输出路径（hvc0） | 普通控制台输出持续触发UART模拟开销 | 来源：社区[#1992](https://github.com/TencentCloud/CubeSandbox/pull/1992)（`ba4c0d5`，2026-11-09合入）；适配：BoostKit v0.7.1 [!21](https://gitcode.com/boostkit/CubeSandbox/merge_requests/21)、v0.5.1 [!10](https://gitcode.com/yuncongyue/CubeSandbox_6071/merge_requests/10) | Guest需支持virtio-console；须重建模板 |
-| 队列通知缺失补偿（vsock超时） | 队列通知丢失后只能等下一次kick | 来源：BoostKit [!14](https://gitcode.com/boostkit/CubeSandbox/merge_requests/14)（待合入）；适配：v0.5.1 [!9](https://gitcode.com/yuncongyue/CubeSandbox_6071/merge_requests/9) | 固定20 ms超时，增加周期性唤醒 |
-| 模板冻结前状态观察（settle gate） | 冻结时Guest仍有活跃工作，瞬时状态进入模板 | 来源：BoostKit [!27](https://gitcode.com/boostkit/CubeSandbox/merge_requests/27)（已合入v0.7.1分支）；适配：BoostKit v0.7.1、v0.5.1 [!11](https://gitcode.com/yuncongyue/CubeSandbox_6071/merge_requests/11) | best-effort，增加模板制作等待 |
-| 模板版本探针顺序（envd） | 冻结时残留异步连接，恢复后RPC等待 | 来源：社区[#2188](https://github.com/TencentCloud/CubeSandbox/pull/2188)（`4521d5a`，2026-11-09合入）；适配：BoostKit v0.7.1回移 [!46](https://gitcode.com/boostkit/CubeSandbox/merge_requests/46)（待合入），无v0.5.1适配 | 只修复新制作的模板 |
-| [Pause/Resume关键路径优化](#pauseresume关键路径优化)（异步释放、连接与日志生命周期、dirty-log） | Pause响应关键路径耗时，以及关闭连接与Guest冻结之间的竞态 | 来源：社区[#1731](https://github.com/TencentCloud/CubeSandbox/pull/1731)、[#1925](https://github.com/TencentCloud/CubeSandbox/pull/1925)，BoostKit [!32](https://gitcode.com/boostkit/CubeSandbox/merge_requests/32)；适配：BoostKit v0.7.1，无v0.5.1适配 | 依赖新版Pause/Resume机制，不建议回移到v0.5.1 |
+| [控制台输出路径（hvc0）](#控制台输出路径hvc0) | 普通控制台输出持续触发UART模拟开销 | 已合入，[!21](https://gitcode.com/boostkit/CubeSandbox/merge_requests/21) | 已合入`master`，[#1992](https://github.com/TencentCloud/CubeSandbox/pull/1992) |
+| [队列通知缺失补偿（vsock超时）](#队列通知缺失补偿vsock超时) | 队列通知丢失后只能等下一次kick | 待合入，[!14](https://gitcode.com/boostkit/CubeSandbox/merge_requests/14) | — |
+| [模板版本探针顺序（envd）](#模板版本探针顺序envd) | 冻结时残留异步连接，恢复后RPC等待 | 待合入，[!46](https://gitcode.com/boostkit/CubeSandbox/merge_requests/46) | 已合入`master`，[#2188](https://github.com/TencentCloud/CubeSandbox/pull/2188) |
+| [Pause/Resume关键路径优化](#pauseresume关键路径优化) | Pause响应关键路径耗时，以及关闭连接与Guest冻结之间的竞态 | 已合入，[!28](https://gitcode.com/boostkit/CubeSandbox/merge_requests/28)、[!29](https://gitcode.com/boostkit/CubeSandbox/merge_requests/29)、[!32](https://gitcode.com/boostkit/CubeSandbox/merge_requests/32) | 异步释放和连接生命周期已合入`master`（[#1731](https://github.com/TencentCloud/CubeSandbox/pull/1731)、[#1925](https://github.com/TencentCloud/CubeSandbox/pull/1925)）；dirty-log来源于BoostKit !32 |
 
-**范围说明：** 本指南不提供FD表预扩和GIC可写缓冲区修复的v0.5.1适配，不应将其效果或正确性结论套用到v0.5.1。
+本指南的被测环境为v0.5.1。hvc0和vsock超时另有面向本指南基线源码`a164417f497234a0d787cb328b0ae96480b1569b`单独移植的v0.5.1适配补丁（`yuncongyue/CubeSandbox_6071`），属独立产物，见各优化项说明；envd探针修复和Pause/Resume关键路径优化没有v0.5.1适配。BoostKit v0.7.1分支中其他尚未合入或仍为WIP的PR不在本指南范围内。
 
 #### 控制台输出路径（hvc0）
 
@@ -695,7 +690,7 @@ CubeSandbox默认用UART模拟承载Guest控制台，普通控制台输出会持
 
 - **配置与核验：** Guest镜像需支持virtio-console。更新Shim后在新Guest中回读`/proc/cmdline`，确认控制台为`hvc0`；改动前后分别记录相同模板、相同并发下的启动时延。
 - **使用边界：** 只影响新的冷启动和重建的模板，恢复已有模板不会自动更换控制台。
-- **来源与适配版本：** 社区于2026-11-09在[#1992](https://github.com/TencentCloud/CubeSandbox/pull/1992)（`ba4c0d50202fc2b7b5dbd58b1406fb2f9c376da6`）合入`master`；BoostKit v0.7.1为[!21](https://gitcode.com/boostkit/CubeSandbox/merge_requests/21)；v0.5.1适配见[!10](https://gitcode.com/yuncongyue/CubeSandbox_6071/merge_requests/10)。
+- **来源与适配版本：** 已通过[!21](https://gitcode.com/boostkit/CubeSandbox/merge_requests/21)合入BoostKit v0.7.1分支；社区于2026-11-09在[#1992](https://github.com/TencentCloud/CubeSandbox/pull/1992)（`ba4c0d50202fc2b7b5dbd58b1406fb2f9c376da6`）合入`master`。v0.5.1适配见[!10](https://gitcode.com/yuncongyue/CubeSandbox_6071/merge_requests/10)。
 
 #### 队列通知缺失补偿（vsock超时）
 
@@ -703,32 +698,7 @@ VMM的TX/RX队列依赖对端kick推进，通知一旦丢失，原实现只能�
 
 - **配置与核验：** 固定20 ms epoll超时，无运行开关。核对实际运行的VMM版本及该超时处理路径是否生效，不能只凭版本号判断。
 - **使用边界：** 20 ms不是启动时延承诺；开启后增加周期性唤醒，空闲场景也要计入这部分开销。低并发且队列通知稳定时，收益通常不明显。
-- **来源与适配版本：** BoostKit [!14](https://gitcode.com/boostkit/CubeSandbox/merge_requests/14)截至2026-11-10仍待合入；v0.5.1适配见[!9](https://gitcode.com/yuncongyue/CubeSandbox_6071/merge_requests/9)。移植时需包含该补丁的后续正确性修复，不应只取早期提交。
-
-#### 模板冻结前状态观察（settle gate）
-
-AppSnapshot在Guest仍有活跃工作时冻结，会把瞬时状态写入模板，导致同镜像、同配置的模板启动时延不一致。settle gate在冻结前通过宿主机vCPU线程的CPU时间观察一个相对安静的窗口，再执行快照。
-
-- **配置位置：** 合并到Cubelet**实际加载**的动态配置中，不要覆盖整个配置文件。默认路径为`/usr/local/services/cubetoolbox/Cubelet/dynamicconf/conf.yaml`；使用自定义启动参数时以实际路径为准。
-
-```yaml
-common:
-  template_settle:
-    enabled: true
-    poll_interval: 200ms
-    quiet_window: 2s
-    min_wait: 1s
-    max_wait: 60s
-    busy_threshold: 0.1
-    quiet_ratio: 0.8
-    bail_after: 10s
-```
-
-- **参数含义：** 上例为ARM64默认值。`busy_threshold`是按一个CPU折算的vCPU总忙碌比例阈值，`quiet_ratio`是窗口内安静样本比例，不要理解为每个vCPU必须连续空闲2秒。
-- **优先级：** 内置默认值 < YAML < `CUBE_TEMPLATE_SETTLE_*`环境变量。YAML热更新作用于后续AppSnapshot；改YAML未生效时应检查Cubelet进程环境，例如`CUBE_TEMPLATE_SETTLE_ENABLED`、`CUBE_TEMPLATE_SETTLE_MAX_WAIT_MS`。
-- **生效核验：** 先按默认值制作新模板，检查`settle-gate: guest settled`日志。出现`skipped`、`timeout`或`bailing early`时记录实际退出原因，不能因模板变为`READY`就认定已通过安静窗口。
-- **使用边界：** best-effort机制，跳过或超时后继续制作，不能作为模板必然稳定的保证；会增加模板制作等待，时限紧张时可缩短`max_wait`，关闭使用`enabled: false`并同时排除环境变量覆盖。
-- **来源与适配版本：** BoostKit [!27](https://gitcode.com/boostkit/CubeSandbox/merge_requests/27)已合入BoostKit v0.7.1分支；v0.5.1适配见[!11](https://gitcode.com/yuncongyue/CubeSandbox_6071/merge_requests/11)。配置项只在已包含该补丁的组件上有效。
+- **来源与适配版本：** 面向BoostKit v0.7.1分支的[!14](https://gitcode.com/boostkit/CubeSandbox/merge_requests/14)截至2026-11-16仍待合入；v0.5.1适配见[!9](https://gitcode.com/yuncongyue/CubeSandbox_6071/merge_requests/9)。移植时需包含该补丁的后续正确性修复，不应只取早期提交。
 
 #### 模板版本探针顺序（envd）
 
@@ -737,8 +707,8 @@ common:
 修复把版本采集移到**快照捕获完成且Guest成功恢复之后、销毁临时Cubebox之前**，使探针创建的连接不再进入模板。该修复不增加固定等待时间、不新增配置开关，并保留版本探测的best-effort行为。
 
 - **配置与核验：** 无新增配置。更新包含修复的Cubelet后重建受影响的应用模板，观察同一模板多次冷启动的时延离散度是否收敛；仅更新组件不会修复已有模板。
-- **使用边界：** 与模板settle gate不能相互替代——该修复保留了快照前的`waitGuestSettled()`，只调整版本探针的位置。
-- **来源与适配版本：** 社区于2026-11-09在[#2188](https://github.com/TencentCloud/CubeSandbox/pull/2188)（`4521d5a45e5ea8c3f560c0b01058dc24165e61e4`）合入`master`；面向v0.7.1的回移[!46](https://gitcode.com/boostkit/CubeSandbox/merge_requests/46)截至2026-11-10待合入，也未包含在历史core6组合中，如用于v0.5.1需单独适配和验证。
+- **使用边界：** 该修复只调整版本探针的位置，不改变快照前的其他等待逻辑，也不能修复与探针连接无关的启动时延波动。
+- **来源与适配版本：** 面向BoostKit v0.7.1分支的回移[!46](https://gitcode.com/boostkit/CubeSandbox/merge_requests/46)截至2026-11-16仍待合入；社区于2026-11-09在[#2188](https://github.com/TencentCloud/CubeSandbox/pull/2188)（`4521d5a45e5ea8c3f560c0b01058dc24165e61e4`）合入`master`。该修复未包含在历史core6组合中，如用于v0.5.1需单独适配和验证。
 
 #### Pause/Resume关键路径优化
 
@@ -767,7 +737,7 @@ common:
 
 ### 验收与回退
 
-- **对照方式：** hvc0、模板settle和envd探针修复会改变模板生成过程。先保留旧模板，用相同镜像和资源规格创建新的模板ID；区分“同一模板只换运行时”的对照与“各组重建模板”的组合对照。
+- **对照方式：** hvc0和envd探针修复会改变模板生成过程。先保留旧模板，用相同镜像和资源规格创建新的模板ID；区分“同一模板只换运行时”的对照与“各组重建模板”的组合对照。
 - **功能判定：** 使用新版Pause优化后，恢复必须保持Guest状态，日志转发不得重复或永久中断；异步资源释放要确认没有累积内存、FD、TAP或后台清理错误。
 - **性能判定：** 按[性能基准测试](#性能基准测试)中与优化项相关的场景，在同一模板和相同测试参数下复测：启动延迟场景比较成功率、平均时延、P95、P99和吞吐量，Snapshot启动和Pause/Resume场景比较wall耗时和均摊耗时。任一指标明显回退时先排查生效路径，而不是继续叠加补丁。
 - **回退方式：** 带开关的优化恢复原配置；通过进程环境配置的还需重启相应组件。没有开关的补丁换回原组件。之后重新核对实际运行副本SHA256及日志，不只回改YAML。
@@ -857,4 +827,4 @@ common:
 | -------- | ---------- | ---------------- |
 | 01       | 2026-09-30 | 第一次正式发布。 |
 | 02       | 2026-11-10 | 增加性能优化章节，按优化项（hvc0、vsock超时、settle gate、envd探针、Pause关键路径）说明机制、配置和核验，版本仅作为补丁属性标注；增加OLK-6.6内核补丁说明；明确Pause优化依赖新版机制，不建议回移到v0.5.1。 |
-| 03       | 2026-11-16 | 按“作用机制→配置与核验→使用边界→来源与适配版本”重写宿主机内核补丁小节，标注Linux主线合入状态，未合入主线的补丁改为从BoostKit cloud-virtual获取，TLBI优化改为KVM Stage-2与宿主机Stage-1合并的定向失效补丁集；统一表题与表序号；补充合入状态与版本适配的区别说明，避免将补丁适配误读为某版本默认包含；将内核与用户态优化合并为“性能优化”章节，vNMI兼容问题独立成章并移至性能优化之后，API地址和密钥改在SDK配置时设置；新增“性能基准测试”章节，补充启动延迟与并发扩展、基于Snapshot启动沙箱和Pause/Resume测试，测试工具从v0.7.1源码构建，避免v0.5.1 cube-bench将预热计入总耗时。 |
+| 03       | 2026-11-16 | 按“作用机制→配置与核验→使用边界→来源与适配版本”重写宿主机内核补丁小节，标注Linux主线合入状态，未合入主线的补丁改为从BoostKit cloud-virtual获取，TLBI优化改为KVM Stage-2与宿主机Stage-1合并的定向失效补丁集；统一表题与表序号；补充合入状态与版本适配的区别说明，避免将补丁适配误读为某版本默认包含；将内核与用户态优化合并为“性能优化”章节，vNMI兼容问题独立成章并移至性能优化之后，用户态优化统一以BoostKit/CubeSandbox v0.7.1分支为载体标注合入状态，移除模板冻结前状态观察（settle gate），API地址和密钥改在SDK配置时设置；新增“性能基准测试”章节，补充启动延迟与并发扩展、基于Snapshot启动沙箱和Pause/Resume测试，测试工具从v0.7.1源码构建，避免v0.5.1 cube-bench将预热计入总耗时。 |
