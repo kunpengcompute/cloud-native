@@ -1,4 +1,4 @@
-# CubeSandbox部署用户指南
+# CubeSandbox鲲鹏适配和优化 用户指南
 
 ## 简介
 
@@ -95,7 +95,7 @@ CubeSandbox从v0.5.0开始提供ARM64全栈支持。本文以已在ARM64环境�
 
 ## 安装CubeSandbox
 
-鲲鹏950服务器使用原生ARM64 KVM，不安装仅面向x86_64的PVM宿主机内核。本文使用已完成ARM64验证的CubeSandbox v0.5.1 ARM64 release安装包，并以root用户执行安装。
+鲲鹏950处理器使用原生ARM64 KVM，不安装仅面向x86_64的PVM宿主机内核。本文使用已完成ARM64验证的CubeSandbox v0.5.1 ARM64 release安装包，并以root用户执行安装。
 
 ### 准备Docker和Docker Compose
 
