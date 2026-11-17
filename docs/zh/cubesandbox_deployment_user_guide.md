@@ -498,7 +498,7 @@ PY
     systemctl restart cube-sandbox-cubelet.service
     ```
 
-5. 每完成一个档位后，清理测试产生的Sandbox。
+5. 每完成一个档位后，删除当前CubeSandbox中的全部Sandbox（包括非本次测试创建的实例，只应在专用测试节点执行）。
 
     ```bash
     python3 - <<'PY'
@@ -639,7 +639,7 @@ CONFIG_ARM64_TLBI_IPI=y
 | 参数 | 默认值 | 含义 |
 | --- | --- | --- |
 | `kvm.direct_tlbi` | `N` | KVM Stage-2定向失效开关。可通过`/sys/module/kvm/parameters/direct_tlbi`在运行时切换，切换后作用于已有VM的后续失效；非VHE宿主机上开启会失败 |
-| `arm64_tlbi_ipi.flags` | `0` | 宿主机IPI失效路径关闭。正常模式位为`0x1` range、`0x2` page、`0x4` switch、`0x8` mm、`0x10` lazy；`0x1f`是这五项的组合，不是默认配置。也可使用启动参数`disable_tlbflush_is=range,page,switch,mm,lazy`设置 |
+| `arm64_tlbi_ipi.flags` | `0` | 宿主机IPI失效路径关闭。正常模式位为`0x1` range、`0x2` page、`0x4` switch、`0x8` mm、`0x10` lazy；`0x1f`是这五项的组合，不是默认配置。也可使用等效启动参数`disable_tlbflush_is=range,page,switch,mm,lazy`关闭对应类型的Inner-Shareable广播刷新（等同于`flags=0x1f`） |
 | `arm64_tlbi_ipi.max_targets` | `16` | 宿主机目标CPU数超过上限时回退广播；`0`表示不设上限 |
 | `arm64_tlbi_ipi.stats` | `N` | 宿主机路径统计开关；开启后可从`arm64_tlbi_ipi.report`读取请求数、目标CPU数和各类回退次数 |
 
