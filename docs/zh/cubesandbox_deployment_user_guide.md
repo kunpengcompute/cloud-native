@@ -651,7 +651,7 @@ CONFIG_ARM64_TLBI_IPI=y
     - `arm64_tlbi_ipi.flags`中的`0x80`是故意破坏正常失效行为的负向测试位，**不得用于部署配置**；也不要把未知模式位或不设目标数上限作为通用调优设置。
     - 启用`CONFIG_KVM_ARM_DIRECT_TLBI`会改变KVM内部结构，不属于稳定kABI构建，应由内核维护人员确认与发行版及模块的兼容性。
     - 将运行时开关恢复为关闭只停止定向失效，`mm_cpumask()`跟踪等编译期改动仍然保留；需要完整回退时，应启动保留的原内核。
-- **来源与适配版本：** KVM Stage-2部分来自[juneuu/kernel_sandbox_base PR #4](https://gitcode.com/juneuu/kernel_sandbox_base/merge_requests/4)；宿主机部分是Fujitsu `disable_tlbflush_is`方案（LKML，2019）在`OLK-6.6`上的实现。两部分均未合入Linux主线，合并为6个patch后位于BoostKit cloud-virtual [PR #62](https://gitcode.com/boostkit/cloud-virtual/merge_requests/62)的`kernel/kernel-6.6.0/tlbi/`目录，需按编号顺序应用。本指南不再使用[juneuu/kernel_sandbox_base PR #1](https://gitcode.com/juneuu/kernel_sandbox_base/merge_requests/1)中的TLBI IPI实现。
+- **来源与适配版本：** KVM Stage-2部分来自[juneuu/kernel_sandbox_base PR #4](https://gitcode.com/juneuu/kernel_sandbox_base/merge_requests/4)；宿主机部分来自[juneuu/kernel_sandbox_base PR #7](https://gitcode.com/juneuu/kernel_sandbox_base/pull/7)，是Fujitsu `disable_tlbflush_is`方案（LKML，2019）在`OLK-6.6`上的实现。两部分均未合入Linux主线，合并为6个patch后位于BoostKit cloud-virtual [PR #62](https://gitcode.com/boostkit/cloud-virtual/merge_requests/62)的`kernel/kernel-6.6.0/tlbi/`目录，需按编号顺序应用。本指南不再使用[juneuu/kernel_sandbox_base PR #1](https://gitcode.com/juneuu/kernel_sandbox_base/merge_requests/1)中的TLBI IPI实现。
 
 #### fork/exec的FD遍历预取
 
