@@ -492,10 +492,24 @@ PY
 
     期望四个变量均有输出。缺少时，按[配置SDK环境](#配置sdk环境)设置API地址和密钥，并将`CUBE_TEMPLATE_ID`设置为[创建ARM64模板](#创建arm64模板)中得到的模板ID。新开Shell或重启宿主机后需要重新设置。
 
-4. 确认Cubelet配额满足最高并发档位。Cubelet实际加载的动态配置默认为`/usr/local/services/cubetoolbox/Cubelet/dynamicconf/conf.yaml`，其中`host.quota`的`mcpu_limit`、`mem_limit`、`mvm_limit`为0或空时，按宿主机CPU和内存自动计算节点配额；`creation_concurrent_num`为0时不单独限制创建并发。高并发档位因配额不足而创建失败时，合并调整上述配置项，不要覆盖整个配置文件，并重启Cubelet。
+4. 确认Cubelet配额满足最高并发档位。Cubelet实际加载的动态配置默认为`/usr/local/services/cubetoolbox/Cubelet/dynamicconf/conf.yaml`，其中`host.quota`各字段含义如下：`mcpu_limit`为整数，单位为毫核（mCPU，如`1000`表示1核），`0`表示按宿主机CPU自动计算节点配额；`mem_limit`为Kubernetes Quantity格式字符串（如`"64Gi"`、`"65536Mi"`），空串`""`表示按宿主机内存自动计算节点配额；`mvm_limit`为整数，表示最大MicroVM数量上限，`0`表示不通过该字段单独限制；`creation_concurrent_num`为非负整数，`0`表示不单独限制创建并发数。
+
+    高并发档位因配额不足而创建失败时，合并调整上述配置项，不要覆盖整个配置文件：
+
+    ```yaml
+    host:
+      quota:
+        mcpu_limit: 0              # 单位毫核（mCPU），0表示按宿主机CPU自动计算
+        mem_limit: ""              # 支持Mi/Gi等单位（如"64Gi"），""表示按宿主机内存自动计算
+        mvm_limit: 0               # 最大MicroVM数量上限，0表示不单独限制
+        creation_concurrent_num: 0 # 最大创建并发数（>=0），0表示不单独限制
+    ```
+
+    修改后重启Cubelet并确认服务处于`active`状态：
 
     ```bash
     systemctl restart cube-sandbox-cubelet.service
+    systemctl is-active cube-sandbox-cubelet.service
     ```
 
 5. 每完成一个档位后，删除当前CubeSandbox中的全部Sandbox（包括非本次测试创建的实例，只应在专用测试节点执行）。
@@ -632,6 +646,12 @@ CONFIG_KVM_ARM_DIRECT_TLBI=y
 CONFIG_ARM64_TLBI_IPI=y
 ```
 
+确认运行中的宿主机内核已启用上述编译选项：
+
+```bash
+grep -E 'CONFIG_(KVM_ARM_DIRECT_TLBI|ARM64_TLBI_IPI)=' "/boot/config-$(uname -r)" 2>/dev/null || zgrep -E 'CONFIG_(KVM_ARM_DIRECT_TLBI|ARM64_TLBI_IPI)=' /proc/config.gz
+```
+
 各项运行时参数如下，也可通过内核启动参数设置。
 
 **表 4** TLBI定向失效运行时参数
@@ -642,6 +662,18 @@ CONFIG_ARM64_TLBI_IPI=y
 | `arm64_tlbi_ipi.flags` | `0` | 宿主机IPI失效路径关闭。正常模式位为`0x1` range、`0x2` page、`0x4` switch、`0x8` mm、`0x10` lazy；`0x1f`是这五项的组合，不是默认配置。也可使用等效启动参数`disable_tlbflush_is=range,page,switch,mm,lazy`关闭对应类型的Inner-Shareable广播刷新（等同于`flags=0x1f`） |
 | `arm64_tlbi_ipi.max_targets` | `16` | 宿主机目标CPU数超过上限时回退广播；`0`表示不设上限 |
 | `arm64_tlbi_ipi.stats` | `N` | 宿主机路径统计开关；开启后可从`arm64_tlbi_ipi.report`读取请求数、目标CPU数和各类回退次数 |
+
+通过sysfs开启运行时参数并核验实际生效状态与宿主机IPI计数（非VHE宿主机写入`direct_tlbi`会失败，并在`dmesg`输出`direct_tlbi requires VHE`）：
+
+```bash
+echo Y > /sys/module/kvm/parameters/direct_tlbi
+echo 0x1f > /sys/module/arm64_tlbi_ipi/parameters/flags
+echo Y > /sys/module/arm64_tlbi_ipi/parameters/stats
+
+cat /sys/module/kvm/parameters/direct_tlbi
+cat /sys/module/arm64_tlbi_ipi/parameters/flags
+cat /sys/module/arm64_tlbi_ipi/parameters/report
+```
 
 宿主机路径开启后，可同时开启`arm64_tlbi_ipi.stats`，在测试负载下检查`/sys/module/arm64_tlbi_ipi/parameters/report`中的`targets`和`fallback`等计数是否增长，以确认实际走了IPI路径。KVM路径没有统计计数，只能确认参数值，并通过[性能基准测试](#性能基准测试)对比评估。不能仅凭处理器型号或参数已开启就断言已走定向失效路径。
 
@@ -725,14 +757,42 @@ VMM的TX/RX队列依赖对端kick推进，通知一旦丢失，原实现只能�
 - **回移限制：** 不建议向v0.5.1孤立回移这组优化。v0.5.1使用不同的生命周期路径，单独叠加不能获得完整的新机制收益，还可能导致Pause性能回退。此前的六项回移组合（core6）含Pause释放、连接/日志生命周期和dirty-log补丁，仅作为历史记录，不再作为推荐方案；其构建及静态校验通过不能证明Pause收益，也不能排除回退。
 - **需要这些优化时：** 升级到包含新版Pause/Resume机制及完整修复的版本，而不是向旧版本打补丁。连接优化应以包含恢复尾延迟修复的#1925为依据，不能只取曾被回退的早期#1771实现。
 - **dirty-log的边界：** v0.5.1普通Pause仍请求full snapshot，回移dirty-log或打开开关不会将其变成新版增量Pause；新版脏页保存也需满足快照类型和兼容基础内存镜像等前提，对恢复VM的全量请求仍需写出完整内存。
+- **dirty-log配置方式：** 该开关位于`/usr/local/services/cubetoolbox/Cubelet/dynamicconf/conf.yaml`的`host.memory.dirty_log`字段，类型为布尔值（`true`或`false`，默认为`false`）。Cubelet每隔10秒热加载该配置文件，并在后续快照恢复时随请求下发至CubeShim；如需立即生效并与已运行组件状态保持一致，修改后可执行`systemctl restart cube-sandbox-cubelet.service`。
+
+    ```yaml
+    host:
+      memory:
+        dirty_log: true
+    ```
+
 - **版本核对：** 社区主线、BoostKit分支与下游适配补丁分别维护，“主线已合入”不等于任一旧release已包含；具体release需逐项核对其包含的提交。
 
 ### 补丁交付与生效核验
 
-内核补丁随宿主机内核构建和安装交付；用户态补丁通过CubeSandbox原有构建和安装流程交付，不修改社区安装器行为。
+内核补丁随宿主机内核构建和安装交付；用户态补丁通过CubeSandbox原有构建和安装流程交付，不修改社区安装器行为。默认安装根目录为`/usr/local/services/cubetoolbox`，主要用户态组件与版本化副本路径如下：
+
+- Cubelet：`/usr/local/services/cubetoolbox/Cubelet/bin/cubelet`。
+- CubeMaster、CubeAPI与network-agent：分别位于`/usr/local/services/cubetoolbox/CubeMaster/bin/cubemaster`、`/usr/local/services/cubetoolbox/CubeAPI/bin/cube-api`、`/usr/local/services/cubetoolbox/network-agent/bin/network-agent`。
+- CubeShim与CubeRuntime：`/usr/local/services/cubetoolbox/cube-shim/bin/containerd-shim-cube-rs`、`/usr/local/services/cubetoolbox/cube-shim/bin/cube-runtime`，并在`/usr/local/bin/`下建立同名软链接。
+- 模板恢复使用的版本化组件副本：位于`/usr/local/services/cubetoolbox/<组件名>/<版本号>/`，由`VersionedBaseDir`配置决定，默认根目录为`/usr/local/services/cubetoolbox`。
 
 - **记录：** 更换内核或组件前备份原内核启动项、二进制、配置和模板依赖，记录源码commit、补丁集合及产物SHA256；多补丁组合逐项记录，不把组合结果当作单项证明。
-- **核对：** 更换后确认实际运行的内核、进程以及模板恢复时所选的版本化组件副本均为新版本，不能仅凭安装目录或版本文本认定已生效。
+- **核对：** 替换二进制后按节点角色重启对应systemd服务（计算节点仅需重启`cube-sandbox-network-agent.service`和`cube-sandbox-cubelet.service`），并核对已安装文件、版本化组件副本、运行中进程路径及内核版本，不能仅凭安装目录或版本文本认定已生效。
+
+```bash
+# 1. 重启核心服务使新二进制生效
+systemctl restart cube-sandbox-cubemaster.service cube-sandbox-cube-api.service cube-sandbox-network-agent.service cube-sandbox-cubelet.service
+
+# 2. 核对关键二进制及版本化组件副本（如有）的SHA256
+sha256sum /usr/local/services/cubetoolbox/Cubelet/bin/cubelet \
+  /usr/local/services/cubetoolbox/cube-shim/bin/containerd-shim-cube-rs \
+  /usr/local/services/cubetoolbox/cube-shim/bin/cube-runtime
+
+# 3. 核对运行中进程路径与宿主机内核版本
+ps -ef | grep -E 'cubelet|containerd-shim-cube-rs|cube-runtime'
+uname -r
+```
+
 - **选取：** BoostKit优化分支按版本机制选取补丁及其后续正确性修复，固定源码提交，不将分支功能视为官方v0.7.1默认行为。
 
 ### 验收与回退
