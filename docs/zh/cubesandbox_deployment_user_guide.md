@@ -97,7 +97,25 @@ CubeSandbox从v0.5.0开始提供ARM64全栈支持。本文以已在ARM64环境�
 
 ## 安装CubeSandbox
 
-鲲鹏950服务器使用原生ARM64 KVM，不安装仅面向x86_64的PVM宿主机内核。本文使用已完成ARM64验证的CubeSandbox v0.5.1 ARM64 release安装包，并以root用户执行安装。
+鲲鹏950处理器使用原生ARM64 KVM，不安装仅面向x86_64的PVM宿主机内核。本文使用已完成ARM64验证的CubeSandbox v0.5.1 ARM64 release安装包，并以root用户执行安装。
+
+### 准备Docker和Docker Compose
+
+本文使用Docker 25.0.3和Docker Compose v2.30.3。若openEuler 24.03 LTS SP3的软件源仅提供Docker 18.09.0和docker-compose 1.22.0，直接安装这两个软件包不能得到本文的已验证版本组合。请参考以下官方说明准备指定版本，再执行后续安装前检查。
+
+1. 安装Docker Engine 25.0.3。
+
+    参考Docker官方[Linux静态二进制安装说明](https://docs.docker.com/engine/install/binaries/#install-daemon-and-client-binaries-on-linux)，选用[Docker 25.0.3 aarch64安装包](https://download.docker.com/linux/static/stable/aarch64/docker-25.0.3.tgz)。按说明解压、安装并启动Docker daemon，随后检查服务端版本和连接状态。
+
+    CubeSandbox的容器服务依赖`docker.service`。使用静态二进制安装时，还需配置与二进制路径匹配的systemd单元，并参考[Docker开机启动配置](https://docs.docker.com/engine/install/linux-postinstall/#configure-docker-to-start-on-boot-with-systemd)启用服务；继续安装CubeSandbox前，确认`systemctl is-active docker.service`输出`active`。
+
+2. 安装Docker Compose v2.30.3插件。
+
+    参考Docker官方[手动安装Compose插件说明](https://docs.docker.com/compose/install/linux/#install-the-plugin-manually)，将示例中的版本指定为`v2.30.3`、架构指定为`aarch64`，使用[Compose v2.30.3 Linux aarch64二进制文件](https://github.com/docker/compose/releases/download/v2.30.3/docker-compose-linux-aarch64)。按说明以`docker-compose`为文件名安装到`/usr/local/lib/docker/cli-plugins/`，并赋予可执行权限，供执行CubeSandbox安装的root用户使用。
+
+    本文使用的命令是`docker compose`。通过`docker-compose --version`查看旧版独立程序的版本，不能代替Compose插件检查。
+
+上述Docker静态二进制安装方式用于本文测试环境。Docker官方不建议将其用于生产环境，因为它不提供自动安全更新；手动安装的Compose插件也需要自行维护更新。
 
 ### 安装前检查
 
@@ -224,11 +242,14 @@ CubeSandbox默认使用`192.168.0.0/18`分配沙箱IP。该网段不能与宿主
       "https://github.com/TencentCloud/CubeSandbox/releases/download/${CUBE_VERSION}/cube-sandbox-one-click-${CUBE_VERSION}-arm64.tar.gz"
     ```
 
-2. 检查压缩包是否完整。
+2. 检查压缩包是否可正常读取，并立即查看命令返回值。
 
     ```bash
     tar -tzf "cube-sandbox-one-click-${CUBE_VERSION}-arm64.tar.gz" >/dev/null
+    echo $?
     ```
+
+    返回值为`0`表示归档读取检查通过；非`0`表示检查失败，应根据错误信息重新下载或排查文件问题，通过检查后再解压。`echo $?`必须紧接在`tar`命令之后执行，中间不要插入其他命令；不能仅凭没有错误输出判断检查通过。
 
 3. 解压安装包。
 
@@ -262,7 +283,16 @@ CubeSandbox默认使用`192.168.0.0/18`分配沙箱IP。该网段不能与宿主
     systemctl list-units 'cube-*' --all --no-pager
     ```
 
-    期望CubeSandbox核心单元的`LOAD`为`loaded`、`ACTIVE`为`active`、`SUB`为`running`。出现`failed`、`inactive`或缺少核心服务时，应查看对应单元日志。
+    本文单机部署使用`cube-sandbox-control.target`，同时在本机运行控制面和计算服务。应根据单元类型判断状态，正常状态如下。
+
+    | 单元 | LOAD | ACTIVE | SUB | 说明 |
+    | --- | --- | --- | --- | --- |
+    | 常驻服务，例如cube-sandbox-cube-api.service、cube-sandbox-cubemaster.service、cube-sandbox-cubelet.service、cube-sandbox-network-agent.service及本机依赖容器服务 | loaded | active | running | 服务进程持续运行 |
+    | cube-sandbox-dns.service、cube-sandbox-cube-egress-net.service | loaded | active | exited | 这两个单元为Type=oneshot且配置RemainAfterExit=yes，设置网络规则后退出属于正常状态 |
+    | cube-sandbox-control.target | loaded | active | active | 单机部署启用的服务分组；target本身不是常驻进程 |
+    | cube-sandbox-compute.target | loaded | inactive | dead | 本文单机部署未启用独立计算节点分组，属于正常状态；不代表本机Cubelet未运行 |
+
+    上表适用于本文默认单机部署。如果安装的是独立计算节点，应按该角色检查`cube-sandbox-compute.target`为`active/active`。本部署角色所需的服务出现`failed`、持续处于`activating`、意外为`inactive`，或单元未加载、缺失时，才应按异常排查并查看对应单元日志。仅看到target为`active`还不能证明其成员服务全部正常，仍需逐项检查服务及执行后续健康检查。
 
 2. 检查CubeAPI监听端口。
 
@@ -284,9 +314,10 @@ CubeSandbox默认使用`192.168.0.0/18`分配沙箱IP。该网段不能与宿主
 
     ```bash
     /usr/local/services/cubetoolbox/scripts/one-click/quickcheck.sh
+    echo $?
     ```
 
-    核心服务应为`active`，CubeAPI应监听3000端口，健康检查应通过。
+    本部署角色所需的单元应符合上述状态，CubeAPI应监听3000端口；健康检查应输出`[quickcheck] OK`，且紧接着执行的`echo $?`应输出`0`。
 
 5. 检查失败时，查看安装日志和对应服务日志。
 
@@ -543,7 +574,7 @@ CubeSandbox v0.5.1在ARM64 vGIC快照中以32位数据保存和恢复`ICC_AP1Rn_
 | 沙箱网段冲突 | 安装预检失败、模板探针超时或Sandbox网络不通 | 设置不冲突的CUBE_SANDBOX_NETWORK_CIDR后重新安装 |
 | 镜像拉取失败 | Docker返回超时、DNS或TLS错误 | 使用MIRROR=cn，检查Docker DNS、代理、仓库连通性和磁盘空间 |
 | 端口占用 | 服务启动失败或监听检查不通过 | 使用ss -lntp定位占用进程，释放端口或按安装配置修改端口 |
-| 核心服务未启动 | systemctl is-active不是active | 查看安装日志、journalctl及/data/log/Cubelet、/data/log/CubeVmm |
+| 核心服务未启动 | 本部署角色所需的服务为failed或意外为inactive | 按“检查安装结果”区分常驻服务、oneshot服务和target，再查看安装日志、journalctl及/data/log/Cubelet、/data/log/CubeVmm |
 
 ### 模板或快照启动失败的解决方法
 
@@ -571,6 +602,10 @@ CubeSandbox v0.5.1在ARM64 vGIC快照中以32位数据保存和恢复`ICC_AP1Rn_
 - [CubeSandbox 模板概览](https://cubesandbox.com/zh/guide/templates.html)
 - [CubeSandbox 快照、回滚与克隆](https://cubesandbox.com/zh/guide/snapshot-rollback-clone.html)
 - [CubeSandbox 服务管理与日志](https://cubesandbox.com/zh/guide/service-management.html)
+- [CubeSandbox v0.5.1 systemd单元定义](https://github.com/TencentCloud/CubeSandbox/tree/v0.5.1/deploy/one-click/systemd)
+- [Docker Engine静态二进制安装](https://docs.docker.com/engine/install/binaries/)
+- [Docker Compose插件安装](https://docs.docker.com/compose/install/linux/)
+- [Docker Compose v2.30.3 Release](https://github.com/docker/compose/releases/tag/v2.30.3)
 - [CubeSandbox部署排障](https://github.com/TencentCloud/CubeSandbox/blob/v0.5.1/docs/zh/guide/troubleshooting/deployment.md)
 - [CubeSandbox沙箱网段冲突排障](https://github.com/TencentCloud/CubeSandbox/blob/v0.5.1/docs/zh/guide/troubleshooting/local-network-cidr-conflict.md)
 - [cube-bench 使用说明](https://github.com/TencentCloud/CubeSandbox/tree/v0.5.1/examples/cube-bench)
@@ -587,4 +622,4 @@ CubeSandbox v0.5.1在ARM64 vGIC快照中以32位数据保存和恢复`ICC_AP1Rn_
 
 | 文档版本 | 发布日期   | 修改说明         |
 | -------- | ---------- | ---------------- |
-| 01       | 2026-09-30 | 第一次正式发布。 |
+| 01       | 2026-12-30 | 第一次正式发布。 |
