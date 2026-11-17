@@ -1,6 +1,6 @@
 # CubeSandbox鲲鹏适配和优化 用户指南
 
-本文档介绍CubeSandbox在鲲鹏950处理器上的适配与优化，涵盖环境要求检查、CubeSandbox安装与核心服务检查、ARM64模板制作与快照验证，以及KVM irqbypass优化补丁和vNMI兼容限制，适用于需要在鲲鹏950处理器上部署和使用CubeSandbox的用户。
+本文档介绍CubeSandbox在鲲鹏950处理器上的适配与优化，涵盖环境要求检查、CubeSandbox安装与核心服务检查、ARM64模板制作与快照验证、性能基准测试、宿主机内核与用户态性能优化及vNMI兼容限制，适用于需要在鲲鹏950处理器上部署和使用CubeSandbox的用户。
 
 ## 简介
 
@@ -31,6 +31,7 @@ CubeSandbox从v0.5.0开始提供ARM64全栈支持。本文以已在ARM64环境�
 | 操作系统 | openEuler 24.03 LTS SP3或满足本文要求的兼容ARM64操作系统 |
 | 内核 | 与openEuler 24.03 LTS SP3宿主机及内核源码匹配的Linux 6.6系列内核 |
 | 文件系统 | /data/cubelet使用支持reflink的XFS文件系统 |
+| 内存 | 不少于8 GiB |
 | 磁盘空间 | /data/cubelet至少预留50 GB；制作多个模板时建议预留200 GB |
 | ARM64支持下限 | CubeSandbox v0.5.0 |
 | 已验证CubeSandbox版本 | v0.5.1 ARM64 release安装包 |
@@ -320,7 +321,7 @@ CubeSandbox默认使用`192.168.0.0/18`分配沙箱IP。该网段不能与宿主
 
     期望输出`0.5.0`。
 
-3. 在当前Shell中设置API地址和密钥。CubeAPI不在本机时，应将回环地址替换为实际地址。
+3. 在当前Shell中设置API地址和密钥。其中`CUBE_API_URL`供`cubesandbox` Python SDK读取，`E2B_API_URL`与`E2B_API_KEY`供`cube-bench`及E2B兼容接口使用；CubeAPI不在本机时，应将回环地址替换为实际地址。
 
     ```bash
     export CUBE_API_URL=http://127.0.0.1:3000
@@ -353,13 +354,17 @@ CubeSandbox默认使用`192.168.0.0/18`分配沙箱IP。该网段不能与宿主
       --probe 49999
     ```
 
-3. 命令会自动生成并输出`job_id`和`template_id`。记录这两个值，等待冷启动、快照和模板发布完成。
+    命令会自动生成并输出`job_id`和`template_id`，记录这两个值供后续步骤使用。
+
+3. 等待冷启动、快照和模板发布完成。
 
     ```bash
     cubemastercli tpl watch --job-id '<job-id>'
     ```
 
-4. `watch`命令的完成信息中也会显示`template_id`。任务完成后，使用`create-from-image`或`watch`输出的模板ID检查模板状态。
+    `watch`命令的完成信息中也会显示`template_id`。
+
+4. 任务完成后，使用`create-from-image`或`watch`输出的模板ID检查模板状态。
 
     ```bash
     cubemastercli tpl info --template-id '<create-from-image输出的template-id>'
@@ -473,9 +478,10 @@ PY
     - v0.7.1的cube-bench在默认网络策略（`--network-policy none`）下发送的创建请求与v0.5.1相同，可以用于测试v0.5.1环境。不要使用`rules`策略，该策略会在创建请求中附带网络规则，不属于本章测试场景。
     - 后续使用的`bench_create_concurrency.py`和`bench_pause_resume_concurrency.py`在v0.5.1和v0.7.1中内容相同。
 
-2. 使用Go 1.25.0或以上版本构建cube-bench。本章后续命令均在`CubeSandbox`源码根目录执行。
+2. 确认Go版本为1.25.0或以上后构建cube-bench。本章后续命令均在`CubeSandbox`源码根目录执行。
 
     ```bash
+    go version
     cd CubeSandbox
     make -C examples/cube-bench
     ```
@@ -571,7 +577,7 @@ python3 examples/snapshot-rollback-clone/bench_create_concurrency.py -c 50 -n 3 
 
 其中`-c`为并发数，`-n`为测量轮数。输出列依次为并发数、每轮Sandbox数、轮数、wall的avg、min、p95、max，以及均摊耗时`per_avg`。脚本异常退出时，应执行[测试准备](#测试准备)第5步清理残留Sandbox，并检查快照是否残留。
 
-### Pause/Resume
+### Pause/Resume并发耗时
 
 该场景使用`bench_pause_resume_concurrency.py`脚本：每轮先创建指定数量的Sandbox，再并发执行Pause，然后并发执行Resume，分别统计两类操作的wall耗时和均摊耗时，最后删除这些Sandbox。脚本会先执行1轮预热，预热结果不计入统计。
 
@@ -617,7 +623,7 @@ CubeSandbox v0.5.1的Pause采用全量内存拷贝方式，将Sandbox的全部�
 | [TLBI定向失效](#tlbi定向失效) | 未合入 | [BoostKit cloud-virtual !62：TLBI定向失效补丁](https://gitcode.com/boostkit/cloud-virtual/merge_requests/62) | 宿主机Stage-1与KVM Stage-2映射的TLB失效广播范围 |
 | [fork/exec的FD遍历预取](#forkexec的fd遍历预取) | 未合入 | [BoostKit cloud-virtual !63：fork/exec的FD遍历预取补丁](https://gitcode.com/boostkit/cloud-virtual/merge_requests/63) | fork/exec遍历较多FD时的缓存访问 |
 
-未合入Linux主线的两项优化已从[OLK-6.6内核优化补丁PR列表](https://gitcode.com/juneuu/kernel_sandbox_base/pulls)中提取为独立patch，经`yuncongyue/cloud-virtual`提交到BoostKit cloud-virtual的`br-26.3.0-dev`分支，截至2026-11-16均待合入。两项补丁基于`OLK-6.6`提交`cbee1562dcea`，已核对可在该基线上依次应用，不依赖CubeSandbox v0.5.1或v0.7.1的特定用户态接口；尚未完成编译、启动、运行正确性和鲲鹏950性能验证，本指南不给出收益数字，也不表示任何发行版默认包含对应优化。
+未合入Linux主线的两项优化已从[OLK-6.6内核优化补丁PR列表](https://gitcode.com/juneuu/kernel_sandbox_base/pulls)中提取为独立patch，并提交至BoostKit cloud-virtual的`br-26.3.0-dev`分支（截至2026-11-16均待合入）。两项补丁基于`OLK-6.6`提交`cbee1562dcea`，已核对可在该基线上依次应用，不依赖CubeSandbox v0.5.1或v0.7.1的特定用户态接口；尚未完成编译、启动、运行正确性和鲲鹏950性能验证，本指南不给出收益数字，也不表示任何发行版默认包含对应优化。
 
 #### KVM irqbypass XArray优化
 
@@ -703,7 +709,7 @@ cat /sys/module/arm64_tlbi_ipi/parameters/report
 | [模板版本探针顺序（envd）](#模板版本探针顺序envd) | 冻结时残留异步连接，恢复后RPC等待 | 待合入，[BoostKit !46：envd版本探针顺序修复的v0.7.1回移](https://gitcode.com/boostkit/CubeSandbox/merge_requests/46) | 已合入`master`，[社区PR #2188：快照后采集envd版本](https://github.com/TencentCloud/CubeSandbox/pull/2188) |
 | [Pause/Resume关键路径优化](#pauseresume关键路径优化) | Pause响应关键路径耗时，以及关闭连接与Guest冻结之间的竞态 | 已合入，[!28](https://gitcode.com/boostkit/CubeSandbox/merge_requests/28)、[!29](https://gitcode.com/boostkit/CubeSandbox/merge_requests/29)、[!32](https://gitcode.com/boostkit/CubeSandbox/merge_requests/32) | 异步释放和连接生命周期已合入`master`（[社区PR #1731：Pause尾部异步释放](https://github.com/TencentCloud/CubeSandbox/pull/1731)、[社区PR #1925：保留Pause连接并修复恢复尾延迟](https://github.com/TencentCloud/CubeSandbox/pull/1925)）；dirty-log来源于BoostKit !32 |
 
-本指南的被测环境为v0.5.1。hvc0和vsock超时另有面向本指南基线源码`a164417f497234a0d787cb328b0ae96480b1569b`单独移植的v0.5.1适配补丁（`yuncongyue/CubeSandbox_6071`），属独立产物，见各优化项说明；envd探针修复和Pause/Resume关键路径优化没有v0.5.1适配。BoostKit v0.7.1分支中其他尚未合入或仍为WIP的PR不在本指南范围内。
+本指南的被测环境为v0.5.1。envd探针修复和Pause/Resume关键路径优化没有v0.5.1适配；BoostKit v0.7.1分支中其他尚未合入或仍处于开发中的特性不在本指南范围内。
 
 #### 控制台输出路径（hvc0）
 
@@ -711,7 +717,7 @@ CubeSandbox默认用UART模拟承载Guest控制台，普通控制台输出会持
 
 - **配置与核验：** Guest镜像需支持virtio-console。更新Shim后在新Guest中回读`/proc/cmdline`，确认控制台为`hvc0`；改动前后分别记录相同模板、相同并发下的启动时延。
 - **使用边界：** 只影响新的冷启动和重建的模板，恢复已有模板不会自动更换控制台。
-- **来源与适配版本：** 已通过[!21](https://gitcode.com/boostkit/CubeSandbox/merge_requests/21)合入BoostKit v0.7.1分支；社区于2026-11-09在[社区PR #1992：ARM64使用virtio-console](https://github.com/TencentCloud/CubeSandbox/pull/1992)（`ba4c0d50202fc2b7b5dbd58b1406fb2f9c376da6`）合入`master`。v0.5.1适配见[!10](https://gitcode.com/yuncongyue/CubeSandbox_6071/merge_requests/10)。
+- **来源与适配版本：** 已通过[!21](https://gitcode.com/boostkit/CubeSandbox/merge_requests/21)合入BoostKit v0.7.1分支；社区于2026-11-09在[社区PR #1992：ARM64使用virtio-console](https://github.com/TencentCloud/CubeSandbox/pull/1992)（`ba4c0d50202fc2b7b5dbd58b1406fb2f9c376da6`）合入`master`。
 
 #### 队列通知缺失补偿（vsock超时）
 
@@ -719,7 +725,7 @@ VMM的TX/RX队列依赖对端kick推进，通知一旦丢失，原实现只能�
 
 - **配置与核验：** 固定20 ms epoll超时，无运行开关。核对实际运行的VMM版本及该超时处理路径是否生效，不能只凭版本号判断。
 - **使用边界：** 20 ms不是启动时延承诺；开启后增加周期性唤醒，空闲场景也要计入这部分开销。低并发且队列通知稳定时，收益通常不明显。
-- **来源与适配版本：** 面向BoostKit v0.7.1分支的[!14](https://gitcode.com/boostkit/CubeSandbox/merge_requests/14)截至2026-11-16仍待合入；v0.5.1适配见[!9](https://gitcode.com/yuncongyue/CubeSandbox_6071/merge_requests/9)。移植时需包含该补丁的后续正确性修复，不应只取早期提交。
+- **来源与适配版本：** 面向BoostKit v0.7.1分支的[!14](https://gitcode.com/boostkit/CubeSandbox/merge_requests/14)截至2026-11-16仍待合入。移植时需包含该补丁的后续正确性修复，不应只取早期提交。
 
 #### 模板版本探针顺序（envd）
 
@@ -744,7 +750,7 @@ VMM的TX/RX队列依赖对端kick推进，通知一旦丢失，原实现只能�
 | dirty-log快照路径（可选） | 在支持相应快照机制的版本中，用KVM脏页记录减少符合条件的内存扫描 | BoostKit v0.7.1分支 [!32](https://gitcode.com/boostkit/CubeSandbox/merge_requests/32)；策略`host.memory.dirty_log`默认关闭 |
 
 - **回移限制：** 不建议向v0.5.1孤立回移这组优化。v0.5.1使用不同的生命周期路径，单独叠加不能获得完整的新机制收益，还可能导致Pause性能回退；即使个别回移补丁可通过构建或静态校验，也不能证明Pause收益，也不能排除性能回退风险。
-- **需要这些优化时：** 升级到包含新版Pause/Resume机制及完整修复的版本，而不是向旧版本打补丁。连接优化应以包含恢复尾延迟修复的#1925为依据，不能只取曾被回退的早期#1771实现。
+- **需要这些优化时：** 升级到包含新版Pause/Resume机制及完整修复的版本，而不是向旧版本打补丁。连接优化应使用包含恢复尾延迟修复的[社区PR #1925：保留Pause连接并修复恢复尾延迟](https://github.com/TencentCloud/CubeSandbox/pull/1925)实现。
 - **dirty-log的边界：** v0.5.1普通Pause仍请求full snapshot，回移dirty-log或打开开关不会将其变成新版增量Pause；新版脏页保存也需满足快照类型和兼容基础内存镜像等前提，对恢复VM的全量请求仍需写出完整内存。
 - **dirty-log配置方式：** 该开关位于`/usr/local/services/cubetoolbox/Cubelet/dynamicconf/conf.yaml`的`host.memory.dirty_log`字段，类型为布尔值（`true`或`false`，默认为`false`）。Cubelet每隔10秒热加载该配置文件，并在后续快照恢复时随请求下发至CubeShim；如需立即生效并与已运行组件状态保持一致，修改后可执行`systemctl restart cube-sandbox-cubelet.service`。
 
@@ -833,7 +839,7 @@ uname -r
 
 修复环境或镜像问题后，模板应进入`READY`状态。
 
-如果目标内核包含vNMI系列，vGIC状态错误还需确认内核包含openEuler kernel PR #27059对应修复，并确认CubeSandbox Guest没有启用vNMI。
+如果目标内核包含vNMI系列，vGIC状态错误还需确认内核包含openEuler OLK-6.6 vNMI兼容补丁PR对应修复，并确认CubeSandbox Guest没有启用vNMI。
 
 ## 参考资料
 
