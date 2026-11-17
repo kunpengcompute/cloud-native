@@ -285,10 +285,10 @@ CubeSandbox默认使用`192.168.0.0/18`分配沙箱IP。该网段不能与宿主
 
     | 单元 | LOAD | ACTIVE | SUB | 说明 |
     | --- | --- | --- | --- | --- |
-    | 常驻服务，例如`cube-sandbox-cube-api.service`、`cube-sandbox-cubemaster.service`、`cube-sandbox-cubelet.service`、`cube-sandbox-network-agent.service`及本机依赖容器服务 | loaded | active | running | 服务进程持续运行 |
-    | `cube-sandbox-dns.service`、`cube-sandbox-cube-egress-net.service` | loaded | active | exited | 这两个单元为`Type=oneshot`且配置`RemainAfterExit=yes`，设置网络规则后退出属于正常状态 |
-    | `cube-sandbox-control.target` | loaded | active | active | 单机部署启用的服务分组；target本身不是常驻进程 |
-    | `cube-sandbox-compute.target` | loaded | inactive | dead | 本文单机部署未启用独立计算节点分组，属于正常状态；不代表本机Cubelet未运行 |
+    | 常驻服务，例如cube-sandbox-cube-api.service、cube-sandbox-cubemaster.service、cube-sandbox-cubelet.service、cube-sandbox-network-agent.service及本机依赖容器服务 | loaded | active | running | 服务进程持续运行 |
+    | cube-sandbox-dns.service、cube-sandbox-cube-egress-net.service | loaded | active | exited | 这两个单元为Type=oneshot且配置RemainAfterExit=yes，设置网络规则后退出属于正常状态 |
+    | cube-sandbox-control.target | loaded | active | active | 单机部署启用的服务分组；target本身不是常驻进程 |
+    | cube-sandbox-compute.target | loaded | inactive | dead | 本文单机部署未启用独立计算节点分组，属于正常状态；不代表本机Cubelet未运行 |
 
     上表适用于本文默认单机部署。如果安装的是独立计算节点，应按该角色检查`cube-sandbox-compute.target`为`active/active`。本部署角色所需的服务出现`failed`、持续处于`activating`、意外为`inactive`，或单元未加载、缺失时，才应按异常排查并查看对应单元日志。仅看到target为`active`还不能证明其成员服务全部正常，仍需逐项检查服务及执行后续健康检查。
 
