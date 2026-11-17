@@ -729,7 +729,7 @@ VMM的TX/RX队列依赖对端kick推进，通知一旦丢失，原实现只能�
 
 - **配置与核验：** 无新增配置。更新包含修复的Cubelet后重建受影响的应用模板，观察同一模板多次冷启动的时延离散度是否收敛；仅更新组件不会修复已有模板。
 - **使用边界：** 该修复只调整版本探针的位置，不改变快照前的其他等待逻辑，也不能修复与探针连接无关的启动时延波动。
-- **来源与适配版本：** 面向BoostKit v0.7.1分支的回移[BoostKit !46：envd版本探针顺序修复的v0.7.1回移](https://gitcode.com/boostkit/CubeSandbox/merge_requests/46)截至2026-11-16仍待合入；社区于2026-11-09在[社区PR #2188：快照后采集envd版本](https://github.com/TencentCloud/CubeSandbox/pull/2188)（`4521d5a45e5ea8c3f560c0b01058dc24165e61e4`）合入`master`。该修复未包含在历史core6（此前的6项回移组合）中，如用于v0.5.1需单独适配和验证。
+- **来源与适配版本：** 面向BoostKit v0.7.1分支的回移[BoostKit !46：envd版本探针顺序修复的v0.7.1回移](https://gitcode.com/boostkit/CubeSandbox/merge_requests/46)截至2026-11-16仍待合入；社区于2026-11-09在[社区PR #2188：快照后采集envd版本](https://github.com/TencentCloud/CubeSandbox/pull/2188)（`4521d5a45e5ea8c3f560c0b01058dc24165e61e4`）合入`master`。该修复目前没有v0.5.1现成适配补丁，如用于v0.5.1需单独适配和验证。
 
 #### Pause/Resume关键路径优化
 
@@ -743,7 +743,7 @@ VMM的TX/RX队列依赖对端kick推进，通知一旦丢失，原实现只能�
 | Pause连接与日志生命周期 | 保留agent及监控连接跨冻结，配合恢复侧连接重置与重连处理，避免关闭连接与冻结之间的竞态 | [社区PR #1925：保留Pause连接并修复恢复尾延迟](https://github.com/TencentCloud/CubeSandbox/pull/1925)（2026-10-19合入）；BoostKit v0.7.1 [!29](https://gitcode.com/boostkit/CubeSandbox/merge_requests/29) |
 | dirty-log快照路径（可选） | 在支持相应快照机制的版本中，用KVM脏页记录减少符合条件的内存扫描 | BoostKit v0.7.1分支 [!32](https://gitcode.com/boostkit/CubeSandbox/merge_requests/32)；策略`host.memory.dirty_log`默认关闭 |
 
-- **回移限制：** 不建议向v0.5.1孤立回移这组优化。v0.5.1使用不同的生命周期路径，单独叠加不能获得完整的新机制收益，还可能导致Pause性能回退。此前的6项回移组合（core6）含Pause释放、连接/日志生命周期和dirty-log补丁，仅作为历史记录，不再作为推荐方案；其构建及静态校验通过不能证明Pause收益，也不能排除回退。
+- **回移限制：** 不建议向v0.5.1孤立回移这组优化。v0.5.1使用不同的生命周期路径，单独叠加不能获得完整的新机制收益，还可能导致Pause性能回退；即使个别回移补丁可通过构建或静态校验，也不能证明Pause收益，也不能排除性能回退风险。
 - **需要这些优化时：** 升级到包含新版Pause/Resume机制及完整修复的版本，而不是向旧版本打补丁。连接优化应以包含恢复尾延迟修复的#1925为依据，不能只取曾被回退的早期#1771实现。
 - **dirty-log的边界：** v0.5.1普通Pause仍请求full snapshot，回移dirty-log或打开开关不会将其变成新版增量Pause；新版脏页保存也需满足快照类型和兼容基础内存镜像等前提，对恢复VM的全量请求仍需写出完整内存。
 - **dirty-log配置方式：** 该开关位于`/usr/local/services/cubetoolbox/Cubelet/dynamicconf/conf.yaml`的`host.memory.dirty_log`字段，类型为布尔值（`true`或`false`，默认为`false`）。Cubelet每隔10秒热加载该配置文件，并在后续快照恢复时随请求下发至CubeShim；如需立即生效并与已运行组件状态保持一致，修改后可执行`systemctl restart cube-sandbox-cubelet.service`。
