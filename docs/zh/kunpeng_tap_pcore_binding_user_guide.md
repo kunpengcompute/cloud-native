@@ -29,7 +29,7 @@
 
 | 项目 | 测试值 |
 | --- | --- |
-| CPU架构 | Aarch64 |
+| CPU架构 | AArch64 |
 | Kubernetes | v1.34.7 |
 | containerd | v2.1.7 |
 | cgroup | cgroup v1，cpuset挂载点为/sys/fs/cgroup/cpuset |
@@ -156,47 +156,49 @@ crictl info | grep -A20 kata-clh
 
 ## 编译插件
 
-以下示例使用`kunpeng-tap-pcore-binding:latest`，与仓库DaemonSet清单中的默认镜像名称一致，不包含个人镜像仓库前缀。在仓库根目录执行如下命令。
+以下示例使用`kunpeng-tap-pcore-binding:latest`，与仓库DaemonSet清单中的默认镜像名称一致，不包含个人镜像仓库前缀。
 
-```bash
-make kunpeng-tap-pcore-binding-docker-build
-```
+1. 在仓库根目录执行如下命令。
 
-如果测试节点无法从镜像仓库拉取镜像，可以先在构建节点保存镜像。
+    ```bash
+    make kunpeng-tap-pcore-binding-docker-build
+    ```
 
-```bash
-docker save -o kunpeng-tap-pcore-binding.tar kunpeng-tap-pcore-binding:latest
-```
+2. 如果测试节点无法从镜像仓库拉取镜像，可以先在构建节点保存镜像。
 
-将镜像文件复制到目标节点后，在目标节点导入containerd的`k8s.io` namespace。
+    ```bash
+    docker save -o kunpeng-tap-pcore-binding.tar kunpeng-tap-pcore-binding:latest
+    ```
 
-```bash
-ctr -n k8s.io images import kunpeng-tap-pcore-binding.tar
-```
+3. 将镜像文件复制到目标节点后，在目标节点导入containerd的`k8s.io` namespace。
 
-如果使用公共或企业镜像仓库，将构建标签和`config/kunpeng-tap-pcore-binding/daemonset.yaml`中的镜像地址同时改为实际仓库地址，并确认kubelet可以拉取该镜像。部署前执行如下命令检查DaemonSet使用的镜像名称。
+    ```bash
+   ctr -n k8s.io images import kunpeng-tap-pcore-binding.tar
+   ```
 
-```bash
-grep -n 'image:' config/kunpeng-tap-pcore-binding/daemonset.yaml
-```
+4. 如果使用公共或企业镜像仓库，将构建标签和`config/kunpeng-tap-pcore-binding/daemonset.yaml`中的镜像地址同时改为实际仓库地址，并确认kubelet可以拉取该镜像。部署前执行如下命令检查DaemonSet使用的镜像名称。
+
+    ```bash
+   grep -n 'image:' config/kunpeng-tap-pcore-binding/daemonset.yaml
+   ```
 
 ## 部署插件
 
 DaemonSet是默认部署形式。每个节点运行一个插件Pod，只对本节点的Kata Pod cgroup做本地收敛。
 
-执行如下命令部署插件。
+1. 执行如下命令部署插件。
 
-```bash
-kubectl apply -f config/kunpeng-tap-pcore-binding/daemonset.yaml
-kubectl rollout status daemonset/kunpeng-tap-pcore-binding -n kunpeng-tap-pcore-binding --timeout=180s
-```
+    ```bash
+    kubectl apply -f config/kunpeng-tap-pcore-binding/daemonset.yaml
+    kubectl rollout status daemonset/kunpeng-tap-pcore-binding -n kunpeng-tap-pcore-binding --timeout=180s
+    ```
 
-执行如下命令查看插件状态。
+2. 执行如下命令查看插件状态。
 
-```bash
-kubectl get pod -n kunpeng-tap-pcore-binding -l app=kunpeng-tap-pcore-binding
-kubectl logs -n kunpeng-tap-pcore-binding -l app=kunpeng-tap-pcore-binding --since=10m
-```
+    ```bash
+    kubectl get pod -n kunpeng-tap-pcore-binding -l app=kunpeng-tap-pcore-binding
+    kubectl logs -n kunpeng-tap-pcore-binding -l app=kunpeng-tap-pcore-binding --since=10m
+    ```
 
 默认清单使用较小权限面。
 
@@ -251,84 +253,84 @@ kubectl patch ds kunpeng-tap-pcore-binding -n kunpeng-tap-pcore-binding --type=j
 
 ### 创建测试Pod
 
-执行如下命令创建CPU limit分别为1、2、4核的回归测试Pod。
+1. 执行如下命令创建CPU limit分别为1、2、4核的回归测试Pod。
 
-```bash
-kubectl apply -f config/kunpeng-tap-pcore-binding/test-pods-cpu-limit.yaml
-kubectl wait --for=condition=Ready pod -l app=kata-clh-cpuset-limit-test -n default --timeout=300s
-```
+    ```bash
+    kubectl apply -f config/kunpeng-tap-pcore-binding/test-pods-cpu-limit.yaml
+    kubectl wait --for=condition=Ready pod -l app=kata-clh-cpuset-limit-test -n default --timeout=300s
+    ```
 
-只有`kata-clh-cpuset-limit-2`应被收敛到一个SMT sibling pair。该Pod的CPU request为1核，用于确认request不参与过滤；limit为1核和4核的Pod应保持原有`cpuset.cpus`。
+    只有`kata-clh-cpuset-limit-2`应被收敛到一个SMT sibling pair。该Pod的CPU request为1核，用于确认request不参与过滤；limit为1核和4核的Pod应保持原有`cpuset.cpus`。
 
-执行如下命令创建2个cloud-hypervisor测试Pod。
+2. 执行如下命令创建2个cloud-hypervisor测试Pod。
 
-```bash
-kubectl apply -f config/kunpeng-tap-pcore-binding/test-pods-cloud-hypervisor.yaml
-kubectl wait --for=condition=Ready pod -l app=kata-clh-cpuset-test -n default --timeout=300s
-```
+    ```bash
+    kubectl apply -f config/kunpeng-tap-pcore-binding/test-pods-cloud-hypervisor.yaml
+    kubectl wait --for=condition=Ready pod -l app=kata-clh-cpuset-test -n default --timeout=300s
+    ```
 
-执行如下命令创建100副本规模测试。
+3. 执行如下命令创建100副本规模测试。
 
-```bash
-kubectl apply -f config/kunpeng-tap-pcore-binding/test-deployment-cloud-hypervisor-scale.yaml
-kubectl rollout status deployment/kata-clh-cpuset-scale -n default --timeout=900s
-```
+    ```bash
+    kubectl apply -f config/kunpeng-tap-pcore-binding/test-deployment-cloud-hypervisor-scale.yaml
+    kubectl rollout status deployment/kata-clh-cpuset-scale -n default --timeout=900s
+    ```
 
-执行如下命令确认插件日志没有写入失败。
+4. 执行如下命令确认插件日志没有写入失败。
 
-```bash
-kubectl logs -n kunpeng-tap-pcore-binding -l app=kunpeng-tap-pcore-binding --since=10m | \
-  grep -E 'Write pod cpuset failed|Resolve pod cgroup path failed|No free sibling|broken pipe|failed sending|panic|Error' || true
-```
+    ```bash
+    kubectl logs -n kunpeng-tap-pcore-binding -l app=kunpeng-tap-pcore-binding --since=10m | \
+    grep -E 'Write pod cpuset failed|Resolve pod cgroup path failed|No free sibling|broken pipe|failed sending|panic|Error' || true
+    ```
 
 ### 绑定结果检查
 
 #### 直接查看cpuset范围
 
-在节点上执行如下命令，可以直接展示每个测试Pod当前观测到的`cpuset.cpus`范围值。
+1. 在节点上执行如下命令，可以直接展示每个测试Pod当前观测到的`cpuset.cpus`范围值。
 
-```bash
-ns=default
-selector=app=kata-clh-cpuset-scale
-root=/sys/fs/cgroup/cpuset
+    ```bash
+    ns=default
+    selector=app=kata-clh-cpuset-scale
+    root=/sys/fs/cgroup/cpuset
 
-kubectl get pods -n "$ns" -l "$selector" -o jsonpath='{range .items[*]}{.metadata.name}{"\n"}{end}' | sort | while read -r pod; do
-  uid=$(kubectl get pod "$pod" -n "$ns" -o jsonpath='{.metadata.uid}' | tr - _)
-  values=$(find "$root" -path "*pod${uid}.slice/cpuset.cpus" -exec cat {} \; | sort -u | paste -sd, -)
-  printf '%s %s\n' "$pod" "${values:-NONE}"
-done
-```
+    kubectl get pods -n "$ns" -l "$selector" -o jsonpath='{range .items[*]}{.metadata.name}{"\n"}{end}' | sort | while read -r pod; do
+      uid=$(kubectl get pod "$pod" -n "$ns" -o jsonpath='{.metadata.uid}' | tr - _)
+      values=$(find "$root" -path "*pod${uid}.slice/cpuset.cpus" -exec cat {} \; | sort -u | paste -sd, -)
+      printf '%s %s\n' "$pod" "${values:-NONE}"
+    done
+    ```
 
-输出示例如下。
+    输出示例如下。
 
-```output
-kata-clh-cpuset-scale-56b8466877-254rp 0-1
-kata-clh-cpuset-scale-56b8466877-262nc 2-3
-kata-clh-cpuset-scale-56b8466877-26kwr 4-5
-```
+    ```output
+    kata-clh-cpuset-scale-56b8466877-254rp 0-1
+    kata-clh-cpuset-scale-56b8466877-262nc 2-3
+    kata-clh-cpuset-scale-56b8466877-26kwr 4-5
+    ```
 
-执行如下命令查看单个Pod的parent cgroup和sandbox cgroup文件。脚本使用Pod UID精确匹配对应sandbox。
+2. 执行如下命令查看单个Pod的parent cgroup和sandbox cgroup文件。脚本使用Pod UID精确匹配对应sandbox。
 
-```bash
-ns=default
-pod=kata-clh-cpuset-limit-2
-root=/sys/fs/cgroup/cpuset
+    ```bash
+    ns=default
+    pod=kata-clh-cpuset-limit-2
+    root=/sys/fs/cgroup/cpuset
 
-pod_uid=$(kubectl get pod "$pod" -n "$ns" -o jsonpath='{.metadata.uid}')
-uid=$(printf '%s' "$pod_uid" | tr - _)
-sid=$(crictl pods -q --label "io.kubernetes.pod.uid=${pod_uid}" --state Ready)
-test -n "$sid" || { printf 'Ready sandbox not found for %s\n' "$pod" >&2; exit 1; }
+    pod_uid=$(kubectl get pod "$pod" -n "$ns" -o jsonpath='{.metadata.uid}')
+    uid=$(printf '%s' "$pod_uid" | tr - _)
+    sid=$(crictl pods -q --label "io.kubernetes.pod.uid=${pod_uid}" --state Ready)
+    test -n "$sid" || { printf 'Ready sandbox not found for %s\n' "$pod" >&2; exit 1; }
 
-find "$root" \( \
-  -path "*pod${uid}.slice/cpuset.cpus" -o \
-  -path "*pod${uid}.slice*${sid}*/cpuset.cpus" \
-\) -print | sort | while read -r file; do
-  printf '%s = ' "$file"
-  cat "$file"
-done
-```
+    find "$root" \( \
+      -path "*pod${uid}.slice/cpuset.cpus" -o \
+      -path "*pod${uid}.slice*${sid}*/cpuset.cpus" \
+    \) -print | sort | while read -r file; do
+      printf '%s = ' "$file"
+      cat "$file"
+    done
+    ```
 
-输出中如果parent cgroup与sandbox cgroup均为同一个范围，例如`0-1`，说明该Pod已被收敛到对应sibling pair。
+    输出中如果parent cgroup与sandbox cgroup均为同一个范围，例如`0-1`，说明该Pod已被收敛到对应sibling pair。
 
 #### 检查100个Pod是否重复绑定
 
@@ -393,19 +395,19 @@ bad_records 0
 
 ## （可选）卸载插件
 
-执行如下命令清理测试workload。
+1. 执行如下命令清理测试workload。
 
-```bash
-kubectl delete -f config/kunpeng-tap-pcore-binding/test-deployment-cloud-hypervisor-scale.yaml --ignore-not-found
-kubectl delete -f config/kunpeng-tap-pcore-binding/test-pods-cloud-hypervisor.yaml --ignore-not-found
-kubectl delete -f config/kunpeng-tap-pcore-binding/test-pods-cpu-limit.yaml --ignore-not-found
-```
+    ```bash
+    kubectl delete -f config/kunpeng-tap-pcore-binding/test-deployment-cloud-hypervisor-scale.yaml --ignore-not-found
+    kubectl delete -f config/kunpeng-tap-pcore-binding/test-pods-cloud-hypervisor.yaml --ignore-not-found
+    kubectl delete -f config/kunpeng-tap-pcore-binding/test-pods-cpu-limit.yaml --ignore-not-found
+    ```
 
-执行如下命令卸载插件。
+2. 执行如下命令卸载插件。
 
-```bash
-kubectl delete -f config/kunpeng-tap-pcore-binding/daemonset.yaml
-```
+    ```bash
+    kubectl delete -f config/kunpeng-tap-pcore-binding/daemonset.yaml
+    ```
 
 ## 修订记录
 

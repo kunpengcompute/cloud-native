@@ -24,14 +24,16 @@ DevKit Collector是kunpeng-perf-monitor中基于[Kunpeng DevKit Tuner CLI](https
 
 首次使用时建议先部署NodePort独立模式，确认DevKit Collector可以正常采集指标后，再根据需要切换到Prometheus模式。
 
-> **说明：**
+>![](public_sys-resources/icon-note.gif) **说明：** 
+>
 > NodePort独立模式和Prometheus模式使用相同名称的Kubernetes资源，两种模式不能同时部署。切换模式前需要先卸载当前模式。
 
 ## 环境要求<a name="devkit-collector-environment-requirements"></a>
 
 本文基于特定环境提供指导。在正式操作前，请确保软硬件和操作权限均满足要求。
 
-> 说明：
+>![](public_sys-resources/icon-note.gif) **说明：** 
+>
 > Kubernetes是本文的基础前置环境，kube-prometheus是Prometheus模式的外部前置环境。前置环境的安装部署不属于本文的说明内容，但本文提供相关链接作为部署参考，完成部署后请按照本节要求检查环境状态。
 
 **硬件要求<a name="devkit-collector-hardware-requirements"></a>**
@@ -81,7 +83,7 @@ Prometheus模式下，Prometheus根据ServiceMonitor发现目标并直接抓取D
 |--|--|--|--|--|--|--|--|--|--|--|--|--|--|--|
 |Kubernetes节点|DevKit Collector Pod IP|9100|Kubernetes节点(DevKit Collector NodePort)|&lt;Kubernetes节点IP&gt;|30010|TCP|访问DevKit Collector的/metrics接口，验证当前采集结果。|是。修改deployment-devkit.yaml中Service的nodePort，并调整访问地址。|无|无，HTTP明文|运维管理平面|kunpeng-perf-monitor 1.0|仅NodePort独立模式|Service将30010转发到Collector Pod的9100；建议仅向运维网段开放。|
 
-> **说明：**
+>![](public_sys-resources/icon-note.gif) **说明：** 
 >
 > `30010`是示例NodePort。修改时应避开集群NodePort范围内已占用的端口，并同步调整防火墙或安全组规则。
 
@@ -154,7 +156,8 @@ Go版本推荐 1.25，Docker daemon应处于可用状态。
 
     能查询到`kunpeng-perf-monitor:1.0`，说明镜像已经导入成功。
 
-> **须知：**
+>![](public_sys-resources/icon-notice.gif) **须知：** 
+>
 > 部署清单使用`imagePullPolicy: IfNotPresent`，可避免重复拉取镜像。如果导入镜像前环境内已有`kunpeng-perf-monitor:1.0`镜像，需要删除节点上的旧镜像或导入后确认镜像内容已经更新。
 
 ## 部署DevKit Collector<a name="devkit-collector-deployment"></a>
@@ -312,70 +315,70 @@ DevKit Collector启动后会立即开始首次采集。TopDown和Memory在同一
 
 **Prometheus模式<a name="devkit-collector-prometheus-verification"></a>**
 
-1. 确认Prometheus Service的地址和端口 `<prometheus-address>:<port>`。
+>![](public_sys-resources/icon-note.gif) **说明：** 
+    >
+    > - 默认的kube-prometheus部署时，Prometheus服务以ClusterIP形式部署，**仅在集群内可访问**。若想在集群外（如对应节点的物理机）访问，需要将其配置为**NodePort**。配置参考如下的 **配置Prometheus和Grafana的NodePort** 小节。
+    > - Grafana是kube-prometheus内置的图形化操作界面，可便捷查询指标，后文也将会使用它进行指标查询，所以一并配置为NodePort。
 
-  > **说明:**
-  >
-  > 1. 默认的kube-prometheus部署时，Prometheus服务以ClusterIP形式部署，**仅在集群内可访问**。若想在集群外（如对应节点的物理机）访问，需要将其配置为**NodePort**。配置参考如下的 **配置Prometheus和Grafana的NodePort** 小节。
-  > 2. Grafana是kube-prometheus内置的图形化操作界面，可便捷查询指标，后文也将会使用它进行指标查询，所以一并配置为NodePort。
-
-  **（可选）配置Prometheus和Grafana的NodePort**
+**（可选）配置Prometheus和Grafana的NodePort**
   kube-prometheus默认部署时，Prometheus和Grafana的Service类型为ClusterIP，仅在集群内可访问。如果需要在外部访问这两个服务，需要将它们的类型改为NodePort。修改内容参考：
   
-  在kube-prometheus的`manifests/`目录下，对两个Service文件进行如下修改,其中nodePort设定值可根据实际情况调整。
-  `grafana-service.yaml`：`spec.type`改为`NodePort`，为http端口指定`nodePort: 30000`。
+      在kube-prometheus的`manifests/`目录下，对两个Service文件进行如下修改,其中nodePort设定值可根据实际情况调整。
+      `grafana-service.yaml`：`spec.type`改为`NodePort`，为http端口指定`nodePort: 30000`。
 
-  ```yaml
-  spec:
-    type: NodePort
-    ports:
-    - name: http
-      port: 3000
-      targetPort: http
-      nodePort: 30000
-  ```
+      ```yaml
+      spec:
+        type: NodePort
+        ports:
+        - name: http
+          port: 3000
+          targetPort: http
+          nodePort: 30000
+      ```
 
-  `prometheus-service.yaml`（Service名`prometheus-k8s`）：`spec.type`改为`NodePort`，为web端口指定`nodePort: 30090`（`reloader-web`端口不对外暴露，由系统自动分配）。
+      `prometheus-service.yaml`（Service名`prometheus-k8s`）：`spec.type`改为`NodePort`，为web端口指定`nodePort: 30090`（`reloader-web`端口不对外暴露，由系统自动分配）。
 
-  ```yaml
-  spec:
-    type: NodePort
-    ports:
-    - name: web
-      port: 9090
-      targetPort: web
-      nodePort: 30090
-    - name: reloader-web
-      port: 8080
-      targetPort: reloader-web
-  ```
+      ```yaml
+      spec:
+        type: NodePort
+        ports:
+        - name: web
+          port: 9090
+          targetPort: web
+          nodePort: 30090
+        - name: reloader-web
+          port: 8080
+          targetPort: reloader-web
+      ```
 
-  在kube-prometheus源码根目录执行以下命令，使修改后的Service配置生效。
+      在kube-prometheus源码根目录执行以下命令，使修改后的Service配置生效。
 
-  ```bash
-  kubectl apply -f manifests/grafana-service.yaml \
-    -f manifests/prometheus-service.yaml
-  ```
+      ```bash
+      kubectl apply -f manifests/grafana-service.yaml \
+        -f manifests/prometheus-service.yaml
+      ```
 
-  应用完成后，执行以下命令确认两个Service已更新为NodePort，并记录实际分配的端口。
+      应用完成后，执行以下命令确认两个Service已更新为NodePort，并记录实际分配的端口。
 
-  ```bash
-  kubectl -n monitoring get service grafana prometheus-k8s
-  ```
+      ```bash
+      kubectl -n monitoring get service grafana prometheus-k8s
+      ```
   
-  **查询`<prometheus-address>:<port>`**
-  运行如下命令。
+1. 确认Prometheus Service的地址和端口 `<prometheus-address>:<port>`。
+  
+    **查询`<prometheus-address>:<port>`**
+    运行如下命令。
 
-  ```bash
-  kubectl get svc -A | grep -i prometheus
-  ```
+    ```bash
+    kubectl get svc -A | grep -i prometheus
+    ```
 
-  从输出中找到Prometheus Service所在的命名空间（默认为monitoring）、Service名称（默认为prometheus-k8s）和`PORT(S)`（默认为9090）。如果按照上述参考配置Prometheus的NodePort，则`PORT(S)`为`9090:30090/TCP`中，`9090`是Service端口，`30090`是NodePort。
+    从输出中找到Prometheus Service所在的命名空间（默认为monitoring）、Service名称（默认为prometheus-k8s）和`PORT(S)`（默认为9090）。如果按照上述参考配置Prometheus的NodePort，则`PORT(S)`为`9090:30090/TCP`中，`9090`是Service端口，`30090`是NodePort。
 
-- 在集群内访问Prometheus时，`<prometheus-address>`即为Service的`CLUSTER-IP`，`<port>`填写Service端口。
-- 通过NodePort从集群外访问Prometheus时，`<prometheus-address>`填写节点的`INTERNAL-IP`，`<port>`填写`PORT(S)`中冒号后的NodePort。节点地址可以通过`kubectl get node <node-name> -o wide`确认。
+      - 在集群内访问Prometheus时，`<prometheus-address>`即为Service的`CLUSTER-IP`，`<port>`填写Service端口。
+      - 通过NodePort从集群外访问Prometheus时，`<prometheus-address>`填写节点的`INTERNAL-IP`，`<port>`填写`PORT(S)`中冒号后的NodePort。节点地址可以通过`kubectl get node <node-name> -o wide`确认。
 
-1. 将`<prometheus-address>:<port>`替换为上一步确认的实际地址和端口，查询active target。
+2. 将`<prometheus-address>:<port>`替换为上一步确认的实际地址和端口，查询active target。
 
     ```bash
     curl -fsS 'http://<prometheus-address>:<port>/api/v1/targets?state=active' | \
@@ -611,7 +614,8 @@ kunpeng_node_devkit_topdown_bound_percent{
 }
 ```
 
-> **说明：**
+>![](public_sys-resources/icon-note.gif) **说明：** 
+>
 > Prometheus的`up=1`只表示HTTP scrape成功。判断DevKit Collector后台采集是否成功时，应同时查询对应采集器的`collection_success`和`last_success_unixtime_seconds`。
 
 #### （推荐）Grafana图形化查看指标<a name="devkit-collector-grafana"></a>
@@ -634,7 +638,8 @@ kunpeng_node_devkit_topdown_bound_percent{
 
    能查询到`kunpeng_node_devkit_*`指标并显示随时间变化的曲线，说明本文的指标可视化流程已经完成。
 
-> **说明：**
+>![](public_sys-resources/icon-note.gif) **说明：** 
+>
 > 在Explore页面右上角可设定查询时间范围。
 
 ### 故障处理<a name="devkit-collector-troubleshooting"></a>

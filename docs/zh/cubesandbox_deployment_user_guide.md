@@ -24,7 +24,7 @@ CubeSandbox从v0.5.0开始提供ARM64全栈支持。本文以已在ARM64环境�
 | 项目 | 要求 |
 | --- | --- |
 | 处理器 | 鲲鹏950处理器 |
-| CPU架构 | aarch64 |
+| CPU架构 | AArch64 |
 | 虚拟化 | 宿主机已启用ARM64 KVM，并存在/dev/kvm |
 | 操作系统 | openEuler 24.03 LTS SP3或满足本文要求的兼容ARM64操作系统 |
 | 内核 | 与openEuler 24.03 LTS SP3宿主机及内核源码匹配的Linux 6.6系列内核 |
@@ -428,7 +428,9 @@ PY
 
 #### 优化效果
 
-> **鲲鹏服务器测试结果：** 在鲲鹏服务器单节点、并发数为50、累计启动500个Sandbox的测试中，使用KVM irqbypass XArray优化后，测试记录的Sandbox启动时延从约1100 ms降低至约200 ms。
+>![](public_sys-resources/icon-note.gif) **说明：** 
+>
+> **鲲鹏服务器测试结果：** 在鲲鹏服务器单节点、并发数为50、累计启动500个Sandbox的测试中，使用KVM irqbypass XArray优化后，测试记录的Sandbox启动时延从约1100 ms降低至约200ms。
 
 该结果对应的时延降幅约为82%，仅作为同参数测试的参考，不代表所有环境都能获得固定收益。
 
