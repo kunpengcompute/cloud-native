@@ -91,9 +91,9 @@ func runTargetRound(parent context.Context, cfg Config, phase Phase, planned int
 		go func(seq int) {
 			defer wg.Done()
 			defer func() { <-sem }()
-			// G4 分段预算：prepare / target / cleanup 各自独立预算。
-			// 旧实现三段共享一个 ctx——慢 prepare（源沙箱 Create+轮询 30s+）会吃光
-			// target 的预算，超时被误记到 target 头上（timed_out 归因失真）。
+			// G4 分段预算：prepare / target / cleanup 各自独立预算，
+			// 防止慢 prepare（源沙箱 Create+轮询 30s+）吃光 target 预算、
+			// 超时被误记到 target 头上（timed_out 归因失真）。
 			// targetCtx 在 prepare 成功后才创建——target 预算从 target 开始起算，
 			// 不被 prepare 消耗。
 			prepareCtx, prepareCancel := context.WithTimeout(parent, cfg.PrepareBudget)
@@ -112,8 +112,6 @@ func runTargetRound(parent context.Context, cfg Config, phase Phase, planned int
 			prepareCancel()
 			targetCtx, targetCancel := context.WithTimeout(parent, cfg.RequestBudget)
 			defer targetCancel()
-			cleanupCtx, cleanupCancel := context.WithTimeout(parent, cfg.CleanupBudget)
-			defer cleanupCancel()
 			started := time.Now()
 			err := target(targetCtx, seq)
 			finished := time.Now()
@@ -146,7 +144,12 @@ func runTargetRound(parent context.Context, cfg Config, phase Phase, planned int
 				}
 				mu.Unlock()
 			}
-			if cleanupErr := cleanup(cleanupCtx, seq); cleanupErr != nil && event.Success {
+			// cleanup 预算从 cleanup 实际开始时计：若在 target 前创建，
+			// target 耗时会侵占清理预算，导致 target 成功后清理一进来就超时。
+			cleanupCtx, cleanupCancel := context.WithTimeout(parent, cfg.CleanupBudget)
+			cleanupErr := cleanup(cleanupCtx, seq)
+			cleanupCancel()
+			if cleanupErr != nil && event.Success {
 				logger.Warn("request_cleanup_failed", slog.String("phase", string(phase)), slog.Int("seq", seq), slog.Any("error", cleanupErr))
 				event.Success = false
 				event.Error = cleanupErr.Error()

@@ -39,7 +39,7 @@ type Report struct {
 
 func NewReport(cfg Config, result ScenarioResult) Report {
 	// S9：multi-image 的 mode 参数无意义（无 create-delete/create-only 之分），
-	// 报告中显示 n/a 避免误导（此前恒显示 create-delete）。
+	// 报告中显示 n/a 避免误导。
 	mode := cfg.Mode
 	if cfg.Scenario == "multi-image" {
 		mode = "n/a"

@@ -95,9 +95,8 @@ func (l *resourceLedger) OwnedSnapshot() map[string]struct{} {
 
 // classifyResiduals 按 run 台账把 List 结果分为真残留与外部沙箱（G7）。
 // mustOwn 在 List 之前对本 run 已知 ID 做快照（Cleanup 已清空台账时，
-// 由调用方传入预先收集的 ID 集合）；快照外的沙箱一律视为外部。
-// 旧实现把全平台沙箱都算 Residuals——共享环境下他人实例会污染退出码
-// （实测出现 failed=0 residuals=1 的失败收场），真泄漏反而会被误报淹没。
+// 由调用方传入预先收集的 ID 集合）；快照外的沙箱一律视为外部——
+// 共享环境下他人实例不得污染退出码，真泄漏也不应被外部噪音淹没。
 func classifyResiduals(refs []SandboxRef, owned func(string) bool) (residuals, external []string) {
 	for _, ref := range refs {
 		if owned == nil || owned(ref.ID) {
@@ -217,7 +216,7 @@ func (r *scenarioResources) takeImage(seq int) string {
 }
 
 func init() {
-	names := []string{"create", "density", "snapshot", "restore", "rollback", "clone", "pause-resume", "multi-image"}
+	names := []string{"create", "snapshot", "restore", "rollback", "clone", "pause-resume", "multi-image"}
 	for _, name := range names {
 		n := name
 		scenarioRegistry[name] = ScenarioSpec{Name: n, Run: func(ctx context.Context, cfg Config, client Client) (ScenarioResult, error) {
@@ -276,9 +275,6 @@ func runScenarioByName(ctx context.Context, name string, cfg Config, client Clie
 	result.Before = &before
 	logger.Info("before_observation_completed", slog.Int("alive", before.AliveCount), slog.Float64("used_mb", before.UsedMB))
 	planned := cfg.Requests
-	if name == "density" {
-		planned = cfg.TargetAlive
-	}
 	if name == "pause-resume" {
 		planned = cfg.Concurrency
 	}
@@ -302,6 +298,9 @@ func runScenarioByName(ctx context.Context, name string, cfg Config, client Clie
 	var deleteWall float64
 	var deleteMu sync.Mutex
 	runPhase := func(phase Phase) TargetRoundResult {
+		// 删除吞吐分母按轮窗口计（最早删除开始 ~ 最晚删除结束）：
+		// 逐请求累加会把并发重叠时间重复计入分母，低估并发删除速度。
+		var delFirstStart, delLastEnd time.Time
 		prepare := func(opCtx context.Context, seq int) error {
 			return prepareResource(opCtx, name, cfg, client, seq, resources, ledger)
 		}
@@ -317,11 +316,17 @@ func runScenarioByName(ctx context.Context, name string, cfg Config, client Clie
 				}
 				started := time.Now()
 				err := client.Delete(opCtx, id)
-				duration := float64(time.Since(started).Microseconds()) / 1000
+				finished := time.Now()
+				duration := float64(finished.Sub(started).Microseconds()) / 1000
 				deleteMu.Lock()
 				// warmup 删除仍执行，但不参与正式删除指标。
 				if phase == PhaseMeasure {
-					deleteWall += duration
+					if delFirstStart.IsZero() || started.Before(delFirstStart) {
+						delFirstStart = started
+					}
+					if delLastEnd.IsZero() || finished.After(delLastEnd) {
+						delLastEnd = finished
+					}
 					deleteEvents = append(deleteEvents, Event{Seq: seq, Phase: phase, Success: err == nil, DurationMS: duration, Error: errorText(err)})
 				}
 				deleteMu.Unlock()
@@ -332,7 +337,7 @@ func runScenarioByName(ctx context.Context, name string, cfg Config, client Clie
 		// G2：create/restore/multi-image 的 target 记录了 post/ready 双指标，注入 Event。
 		// S7：multi-image 同时注入实际镜像 ID，供 per-image 统计分组。
 		enrich := func(e Event) Event {
-			if name == "create" || name == "density" || name == "multi-image" || name == "restore" {
+			if name == "create" || name == "multi-image" || name == "restore" {
 				if postMS, readyMS := resources.takePostMetrics(e.Seq); postMS > 0 || readyMS > 0 {
 					e.PostMS, e.ReadyMS = postMS, readyMS
 				}
@@ -346,6 +351,10 @@ func runScenarioByName(ctx context.Context, name string, cfg Config, client Clie
 		}
 		round := runTargetRound(ctx, cfg, phase, planned, prepare, target, cleanup, enrich)
 		round.Operation = name
+		// 正式轮的删除窗口计入吞吐分母；warmup 轮不参与（窗口变量未采样，保持零值）。
+		if phase == PhaseMeasure && !delFirstStart.IsZero() && delLastEnd.After(delFirstStart) {
+			deleteWall += float64(delLastEnd.Sub(delFirstStart).Microseconds()) / 1000
+		}
 		return round
 	}
 	for i := 0; i < cfg.Warmup; i++ {
@@ -360,9 +369,9 @@ func runScenarioByName(ctx context.Context, name string, cfg Config, client Clie
 		allEvents = append(allEvents, round.Events...)
 		totalWall += round.WallMS
 		// G6：源累积类场景正式轮之间也清场（对齐官方每轮 kill 全部源沙箱再重建），
-		// 消除源沙箱跨轮累积（此前最多 rounds×requests 个并存，后轮负载不同构）。
-		// 注意范围：create-only/density/multi-image 的保留实例是测量语义的一部分
-		// （density 测的就是 target-alive 存活数），不做轮间清理；create-delete 模式
+		// 防止源沙箱跨轮累积导致后轮负载不同构。
+		// 注意范围：create-only/multi-image 的保留实例是测量语义的一部分，
+		// 不做轮间清理；create-delete 模式
 		// 资源在请求内 cleanup 已删空，此处为幂等空操作。
 		// wall/e2e 统计不受影响——清理在 round.WallMS 采样之后。
 		if accumulatesSources(name) {
@@ -371,15 +380,37 @@ func runScenarioByName(ctx context.Context, name string, cfg Config, client Clie
 		}
 	}
 	after, err := observer.Observe(ctx, client)
-	if err != nil {
-		logger.Error("after_observation_failed", slog.Any("error", err))
-		return result, err
+	// 收尾观测是辅助数据，失败不得阻断资源回收：观测失败也必须走台账清理，
+	// 否则 create-only/multi-image 等场景的存活实例既不清理也不入残留列表。
+	// Summary/删除汇总等测量统计在观测之前完成——观测失败时测量数据随 result 照常返回。
+	observeErr := err
+	if observeErr != nil {
+		logger.Error("after_observation_failed", slog.Any("error", observeErr))
+	} else {
+		result.After = &after
+		logger.Info("after_observation_completed", slog.Int("alive", after.AliveCount), slog.Float64("used_mb", after.UsedMB))
 	}
-	result.After = &after
-	logger.Info("after_observation_completed", slog.Int("alive", after.AliveCount), slog.Float64("used_mb", after.UsedMB))
+	result.Summary = SummarizeTarget(allEvents, float64(cfg.Rounds*planned), totalWall)
+	summarizeRoundElapsed(result.Rounds, &result.Summary)
+	// S7：multi-image 的每镜像独立统计——聚合 P95 掩盖镜像差异（模板冷热/大小），
+	// 分组后可直接回答"哪个镜像慢"。
+	if name == "multi-image" {
+		result.ImageSummaries = summarizeByImage(allEvents)
+	}
+	if len(deleteEvents) > 0 {
+		result.DeleteSummary = SummarizeTarget(deleteEvents, float64(len(deleteEvents)), deleteWall)
+	}
 	// G7：Cleanup 会清空台账，先快照 owned 集合供残留分类使用。
+	// parent ctx 可能已取消（观测失败常见诱因），清理用 WithoutCancel 的独立预算，
+	// 否则清理请求会随已取消的 ctx 一并失败。
 	ownedSnapshot := ledger.OwnedSnapshot()
-	result.Residuals = append(result.Residuals, ledger.Cleanup(ctx, client)...)
+	cleanupCtx, cleanupCancel := context.WithTimeout(context.WithoutCancel(ctx), cfg.CleanupBudget)
+	failedIDs := ledger.Cleanup(cleanupCtx, client)
+	cleanupCancel()
+	if len(failedIDs) > 0 {
+		logger.Warn("final_cleanup_failed", slog.Any("failed_ids", failedIDs))
+		result.Residuals = append(result.Residuals, failedIDs...)
+	}
 	if refs, listErr := client.List(ctx); listErr != nil {
 		logger.Warn("residual_list_failed", slog.Any("error", listErr))
 		result.Residuals = append(result.Residuals, listErr.Error())
@@ -394,18 +425,8 @@ func runScenarioByName(ctx context.Context, name string, cfg Config, client Clie
 			logger.Info("external_sandbox_skipped", slog.String("sandbox_id", id), slog.String("reason", "非本 run 创建（共享环境他人实例），不计入残留"))
 		}
 	}
-	result.Summary = SummarizeTarget(allEvents, float64(cfg.Rounds*planned), totalWall)
-	summarizeRoundElapsed(result.Rounds, &result.Summary)
-	// S7：multi-image 的每镜像独立统计——聚合 P95 掩盖镜像差异（模板冷热/大小），
-	// 分组后可直接回答"哪个镜像慢"。
-	if name == "multi-image" {
-		result.ImageSummaries = summarizeByImage(allEvents)
-	}
-	if len(deleteEvents) > 0 {
-		result.DeleteSummary = SummarizeTarget(deleteEvents, float64(len(deleteEvents)), deleteWall)
-	}
 	logger.Info("scenario_summary", slog.Int("planned", result.Summary.Planned), slog.Int("success", result.Summary.Success), slog.Int("failed", result.Summary.Failed), slog.Float64("throughput_per_sec", result.Summary.Throughput))
-	return result, nil
+	return result, observeErr
 }
 
 func errorText(err error) string {
@@ -417,7 +438,7 @@ func errorText(err error) string {
 
 // accumulatesSources 判断场景的 prepare 是否会在正式轮之间累积源沙箱。
 // snapshot/rollback/clone/pause-resume/restore 每轮为每个 seq 新建源实例/恢复实例，
-// 不清理则跨轮累积；create/density/multi-image 的保留实例是测量语义，不属于此类。
+// 不清理则跨轮累积；create/multi-image 的保留实例是测量语义，不属于此类。
 func accumulatesSources(name string) bool {
 	switch name {
 	case "snapshot", "rollback", "clone", "pause-resume", "restore":
@@ -485,7 +506,7 @@ func runPauseResumeScenario(ctx context.Context, cfg Config, client Client, resu
 
 func prepareResource(ctx context.Context, name string, cfg Config, client Client, seq int, r *scenarioResources, ledger *resourceLedger) error {
 	switch name {
-	case "create", "density", "multi-image":
+	case "create", "multi-image":
 		return nil
 	case "restore":
 		return nil
@@ -528,7 +549,7 @@ func prepareResource(ctx context.Context, name string, cfg Config, client Client
 
 func targetOperation(ctx context.Context, name string, cfg Config, client Client, seq int, r *scenarioResources, ledger *resourceLedger) error {
 	switch name {
-	case "create", "density", "multi-image":
+	case "create", "multi-image":
 		template := cfg.Template
 		if name == "multi-image" {
 			template = cfg.imageIDs[(seq/cfg.Replicas)%len(cfg.imageIDs)]
@@ -570,7 +591,7 @@ func targetOperation(ctx context.Context, name string, cfg Config, client Client
 		if err != nil {
 			return err
 		}
-		// G5：快照入台账，场景末/每轮末自动删除（此前快照零清理、永久残留）。
+		// G5：快照入台账，场景末/每轮末自动删除，不留残留。
 		ledger.AddSnapshot(snap.ID)
 		return nil
 	case "rollback":

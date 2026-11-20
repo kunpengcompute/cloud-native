@@ -32,20 +32,17 @@ type Config struct {
 	StopOnFailure  bool
 	Output         string
 	MarkdownOutput string
-	TargetAlive    int
 	ImagesFile     string
 	Replicas       int
 	Mode           string
 	// S4：clone 场景模式。composite（默认）= 快照→从快照创建，对齐官方 SDK 的
 	// clone() 三步组合（v0.7.3 实测无原生 fork 端点）；endpoint = POST /fork，
 	// 供有原生 fork 端点的平台使用。
-	CloneMode     string
-	DirtyMB       int
-	SnapshotID    string
-	MarkerPath    string
-	SampleSeconds int
-	LogLevel      string
-	imageIDs      []string
+	CloneMode  string
+	DirtyMB    int
+	SnapshotID string
+	LogLevel   string
+	imageIDs   []string
 	// explicitFlags 记录用户在命令行显式设置的参数名（S9）。
 	// 场景校验用它区分「显式传了默认值」和「没传」——例如 multi-image
 	// 显式传 --requests/--mode 是静默失效陷阱，必须报错而非忽略。
@@ -65,15 +62,12 @@ func DefaultConfig() Config {
 		// 避免慢 prepare 吃光 target 预算导致超时归因失真。
 		PrepareBudget: 120 * time.Second,
 		CleanupBudget: 60 * time.Second,
-		TargetAlive:   100,
 		Replicas:      2,
 		Mode:          "create-delete",
 		// S4：composite 为默认——官方 SDK 的 clone() 就是快照+创建组合，
 		// 且 CubeSandbox（含 v0.7.3）无原生 fork 端点。
-		CloneMode:     "composite",
-		MarkerPath:    "/tmp/sandbox-bench-marker",
-		SampleSeconds: 60,
-		LogLevel:      "info",
+		CloneMode: "composite",
+		LogLevel:  "info",
 	}
 }
 
@@ -111,15 +105,12 @@ func ParseConfig(args []string, getenv func(string) string) (Config, error) {
 	fs.BoolVar(&cfg.StopOnFailure, "stop-on-failure", cfg.StopOnFailure, "失败后停止派发")
 	fs.StringVar(&cfg.Output, "output", cfg.Output, "JSON 报告路径")
 	fs.StringVar(&cfg.MarkdownOutput, "markdown-output", cfg.MarkdownOutput, "Markdown 报告路径")
-	fs.IntVar(&cfg.TargetAlive, "target-alive", cfg.TargetAlive, "密度场景目标存活数")
 	fs.StringVar(&cfg.ImagesFile, "images-file", cfg.ImagesFile, "多镜像列表文件")
 	fs.IntVar(&cfg.Replicas, "replicas", cfg.Replicas, "每个镜像副本数")
 	fs.StringVar(&cfg.Mode, "mode", cfg.Mode, "create 场景模式")
 	fs.StringVar(&cfg.CloneMode, "clone-mode", cfg.CloneMode, "clone 场景模式：composite（默认，官方 SDK 同款快照+创建组合）/ endpoint（原生 fork 端点）")
 	fs.IntVar(&cfg.DirtyMB, "dirty-mb", cfg.DirtyMB, "快照前写入的脏页大小")
 	fs.StringVar(&cfg.SnapshotID, "snapshot-id", cfg.SnapshotID, "恢复源快照 ID")
-	fs.StringVar(&cfg.MarkerPath, "marker-path", cfg.MarkerPath, "验证对象路径")
-	fs.IntVar(&cfg.SampleSeconds, "sample-seconds", cfg.SampleSeconds, "前后观测采样窗口秒数")
 	fs.StringVar(&cfg.LogLevel, "log-level", cfg.LogLevel, "日志级别：debug/info/warn/error")
 	if err := fs.Parse(args); err != nil {
 		return Config{}, err
@@ -153,11 +144,11 @@ func canonicalFlagName(name string) string {
 // Validate 做 fail-fast 参数检查，避免非法参数触发任何平台请求。
 func (c Config) Validate() error {
 	validScenarios := map[string]bool{
-		"create": true, "density": true, "snapshot": true, "restore": true,
+		"create": true, "snapshot": true, "restore": true,
 		"rollback": true, "clone": true, "pause-resume": true, "multi-image": true,
 	}
 	if !validScenarios[c.Scenario] {
-		return errors.New("scenario 必须是 create、density、snapshot、restore、rollback、clone、pause-resume 或 multi-image")
+		return errors.New("scenario 必须是 create、snapshot、restore、rollback、clone、pause-resume 或 multi-image")
 	}
 	if c.Platform != "mock" && c.Platform != "infra" && c.Platform != "agentenv" && c.Platform != "cubesandbox" {
 		return fmt.Errorf("不支持的平台 %q", c.Platform)
@@ -182,11 +173,8 @@ func (c Config) Validate() error {
 	if c.PrepareBudget <= 0 || c.CleanupBudget <= 0 {
 		return errors.New("prepare-budget、cleanup-budget 必须大于 0")
 	}
-	if c.TargetAlive <= 0 || c.Replicas <= 0 || c.DirtyMB < 0 {
-		return errors.New("target-alive、replicas 必须大于 0，dirty-mb 不能小于 0")
-	}
-	if c.SampleSeconds <= 0 {
-		return errors.New("sample-seconds 必须大于 0")
+	if c.Replicas <= 0 || c.DirtyMB < 0 {
+		return errors.New("replicas 必须大于 0，dirty-mb 不能小于 0")
 	}
 	if _, err := parseLogLevel(c.LogLevel); err != nil {
 		return err
@@ -198,7 +186,7 @@ func (c Config) Validate() error {
 		return errors.New("multi-image 场景需要 images-file")
 	}
 	// S9 静默失效拦截：这些参数在对应场景不参与任何逻辑，
-	// 旧版静默忽略会让用户误以为生效（如 multi-image 传 --requests 50 实际只跑 镜像数×replicas）。
+	// 静默忽略会让用户误以为参数生效（如 multi-image 传 --requests 50 实际只跑 镜像数×replicas）。
 	if c.explicitFlags != nil {
 		if c.Scenario == "multi-image" {
 			if c.explicitFlags["requests"] {

@@ -120,7 +120,7 @@ func TestMultiImageAcceptsDefaultsWithoutExplicitFlags(t *testing.T) {
 	}
 }
 
-// S9：multi-image 报告的 mode 字段显示 n/a（此前恒显示 create-delete 误导读者）。
+// S9：multi-image 报告的 mode 字段显示 n/a，避免误导读者。
 func TestMultiImageReportModeIsNA(t *testing.T) {
 	cfg, err := ParseConfig([]string{
 		"--scenario", "multi-image", "--images-file", "images.txt",

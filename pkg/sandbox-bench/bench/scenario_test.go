@@ -2,14 +2,15 @@ package main
 
 import (
 	"context"
+	"errors"
 	"os"
 	"slices"
 	"testing"
 	"time"
 )
 
-func TestBench2RegistersEightScenarios(t *testing.T) {
-	names := []string{"create", "density", "snapshot", "restore", "rollback", "clone", "pause-resume", "multi-image"}
+func TestBench2RegistersSevenScenarios(t *testing.T) {
+	names := []string{"create", "snapshot", "restore", "rollback", "clone", "pause-resume", "multi-image"}
 	for _, name := range names {
 		if _, ok := scenarioRegistry[name]; !ok {
 			t.Errorf("missing scenario %q", name)
@@ -110,7 +111,7 @@ func TestRollbackDirtyStillWrittenInTarget(t *testing.T) {
 	}
 }
 
-// G5：snapshot 场景结束后，MockClient 中的快照必须被全部删除（此前快照零清理）。
+// G5：snapshot 场景结束后，MockClient 中的快照必须被全部删除。
 func TestSnapshotScenarioCleansUpSnapshots(t *testing.T) {
 	client := NewMockClient()
 	cfg := DefaultConfig()
@@ -132,7 +133,6 @@ func TestSnapshotScenarioCleansUpSnapshots(t *testing.T) {
 }
 
 // G7：残留检查按本 run 台账过滤——共享环境的他人沙箱不计入 Residuals/退出码。
-// 旧实现 List 全平台沙箱，他人实例会把 failed=0 的 run 判为失败（真机三次复现）。
 func TestExternalSandboxDoesNotPolluteResiduals(t *testing.T) {
 	client := NewMockClient()
 	// 预置一个外部沙箱（模拟同事在共享平台上的实例）。
@@ -192,13 +192,12 @@ func TestOwnedResidualStillReported(t *testing.T) {
 	}
 }
 
-// G4：慢 prepare（占满旧共享预算的大头）不得吃光 target 预算。
-// 旧实现三段共享 60s：prepare 耗 5s 后 target 只剩残余。新实现 prepare 有独立预算，
-// target 始终拿到满额 RequestBudget。
+// G4：慢 prepare 不得吃光 target 预算。
+// prepare 有独立预算，target 始终拿到满额 RequestBudget。
 func TestSlowPrepareDoesNotConsumeTargetBudget(t *testing.T) {
 	cfg := DefaultConfig()
 	cfg.Concurrency, cfg.Requests, cfg.Warmup, cfg.Rounds = 1, 1, 0, 1
-	// 总预算 2s，prepare 独立吃掉 1.5s——旧共享模式下 target 只剩 0.5s。
+	// prepare 预算 2s，独立吃掉 1.5s，target 仍拿满额 2s。
 	cfg.PrepareBudget = 2 * time.Second
 	cfg.RequestBudget = 2 * time.Second
 	targetBudgetSeen := time.Duration(0)
@@ -362,5 +361,116 @@ func TestCloneEndpointModeStillWorks(t *testing.T) {
 	// endpoint 模式不产生快照，快照账本应始终为空。
 	if n := len(client.snapshots); n != 0 {
 		t.Fatalf("endpoint mode must not create snapshots, but %d remain: %v", n, client.snapshots)
+	}
+}
+
+// 意见 1（cleanup 预算独立）：target 耗时超过 CleanupBudget 时不得侵占清理预算。
+// cleanup 预算从清理实际开始时计，target 睡 80ms 后清理仍拿到满额 30ms 预算，事件保持成功。
+func TestTargetDurationDoesNotConsumeCleanupBudget(t *testing.T) {
+	cfg := DefaultConfig()
+	cfg.Concurrency, cfg.Requests, cfg.Warmup, cfg.Rounds = 1, 1, 0, 1
+	cfg.CleanupBudget = 30 * time.Millisecond
+	round := runTargetRound(context.Background(), cfg, PhaseMeasure, 1,
+		func(context.Context, int) error { return nil },
+		func(ctx context.Context, _ int) error {
+			// target 睡 80ms：超过 CleanupBudget（30ms），但在自己的 60s 预算内成功。
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(80 * time.Millisecond):
+			}
+			return nil
+		},
+		func(ctx context.Context, _ int) error {
+			// 清理一进来就检查剩余预算：应仍有接近满额的 30ms。
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			return nil
+		}, nil,
+	)
+	if round.Failed != 0 || round.OK != 1 {
+		t.Fatalf("cleanup budget must not be consumed by target: ok=%d failed=%d", round.OK, round.Failed)
+	}
+	if round.Events[0].Error != "" {
+		t.Fatalf("event must stay successful, error=%q", round.Events[0].Error)
+	}
+}
+
+// 意见 3（删除吞吐口径）：并发删除的吞吐分母取轮窗口（最早开始~最晚结束），
+// 而非逐请求耗时累加——并发重叠时间不得重复计入分母。
+type slowDeleteClient struct {
+	Client
+}
+
+func (c *slowDeleteClient) Delete(ctx context.Context, id string) error {
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-time.After(40 * time.Millisecond):
+	}
+	return c.Client.Delete(ctx, id)
+}
+
+func TestDeleteThroughputUsesRoundWindow(t *testing.T) {
+	client := &slowDeleteClient{Client: NewMockClient()}
+	cfg := DefaultConfig()
+	cfg.Scenario = "create"
+	cfg.Mode = "create-delete"
+	// 并发 2、每轮 2 请求：两个删除同时开始、各约 40ms（窗口 ≈ 40ms）。
+	// 旧口径分母 = 40+40 = 80ms，吞吐减半；新口径分母 ≈ 40ms。
+	cfg.Requests, cfg.Warmup, cfg.Rounds, cfg.Concurrency = 2, 0, 1, 2
+	result, err := RunScenario(context.Background(), cfg, client)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.DeleteSummary.Planned == 0 || result.DeleteSummary.Success != 2 {
+		t.Fatalf("unexpected delete summary: %+v", result.DeleteSummary)
+	}
+	// 单请求时延仍为逐请求耗时（~40ms 量级），分位数口径不变。
+	if result.DeleteSummary.AvgMS == nil || *result.DeleteSummary.AvgMS < 30 {
+		t.Fatalf("per-request delete latency must stay ~40ms, avg=%v", result.DeleteSummary.AvgMS)
+	}
+	// 吞吐分母必须是轮窗口（~40ms → 吞吐 ≈ 50/s），旧累加口径分母 ~80ms（吞吐 ≈ 25/s）。
+	if result.DeleteSummary.Throughput < 30 {
+		t.Fatalf("throughput must use round window (~40ms denominator, ~50/s), got %v", result.DeleteSummary.Throughput)
+	}
+}
+
+// 意见 2（收尾观测失败不阻断清理）：观测 List 报错时，台账清理仍须执行，
+// 清理失败的实例写入 Residuals，且观测错误照常返回。
+type listErrWrapper struct {
+	Client
+	calls int
+}
+
+// 仅收尾观测（第二次 List）失败：第一次是场景开跑前的 before 观测，必须放行。
+func (w *listErrWrapper) List(ctx context.Context) ([]SandboxRef, error) {
+	w.calls++
+	if w.calls >= 2 {
+		return nil, errors.New("list unavailable")
+	}
+	return w.Client.List(ctx)
+}
+
+func TestObserveFailureStillRunsLedgerCleanup(t *testing.T) {
+	inner := NewMockClient()
+	wrapped := &listErrWrapper{Client: inner}
+	cfg := DefaultConfig()
+	cfg.Scenario = "create"
+	cfg.Mode = "create-only"
+	cfg.Requests, cfg.Warmup, cfg.Rounds, cfg.Concurrency = 1, 0, 1, 1
+	result, err := RunScenario(context.Background(), cfg, wrapped)
+	// 观测错误必须照常返回（不吞掉）。
+	if err == nil {
+		t.Fatal("observe error must be returned")
+	}
+	// create-only 的实例在观测失败时也必须被台账清理（而非留在平台上）。
+	if n := len(inner.sandboxes); n != 0 {
+		t.Fatalf("ledger cleanup must run despite observe failure, %d sandboxes remain: %v", n, inner.sandboxes)
+	}
+	// result 仍要返回（含已完成的测量数据），供上层写报告。
+	if result.Summary.Success != 1 {
+		t.Fatalf("measurement data must survive observe failure: %+v", result.Summary)
 	}
 }
