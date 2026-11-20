@@ -4,7 +4,7 @@
 
 ## 简介
 
-sandbox-bench 是一个多平台沙箱基准测试工具，使用同一套命令行接口对 E2B 兼容沙箱平台执行性能压测。工具采用窄操作计时口径：资源准备与清理均在计时外，被测操作本身按 `duration_ms` 计入报告，保证测量数字只反映目标操作本身的耗时。
+sandbox-bench 是一个多平台沙箱基准测试工具，源码位于本仓库 `pkg/sandbox-bench/bench/`（独立 Go module，不影响主仓构建），使用同一套命令行接口对 E2B 兼容沙箱平台执行性能压测。工具采用窄操作计时口径：资源准备与清理均在计时外，被测操作本身按 `duration_ms` 计入报告，保证测量数字只反映目标操作本身的耗时。
 
 sandbox-bench 支持以下七个测试场景：
 
@@ -63,6 +63,8 @@ sandbox-bench 支持以下七个测试场景：
 
 ### 获取源码并编译
 
+sandbox-bench 源码位于本仓库 `pkg/sandbox-bench/bench/` 目录。
+
 1. 进入源码 bench 目录并编译。
 
    ```bash
@@ -70,7 +72,7 @@ sandbox-bench 支持以下七个测试场景：
    go build -o sandbox-bench .
    ```
 
-   其中 `<源码路径>` 为 sandbox-bench 源码根目录。
+   其中 `<源码路径>` 为 sandbox-bench 源码根目录，在本仓库内即 `pkg/sandbox-bench`。
 
 2. （可选）静态编译。
 
@@ -98,7 +100,7 @@ sandbox-bench 支持以下七个测试场景：
    | 参数 | 含义 |
    | --- | --- |
    | `CGO_ENABLED=0` | 禁用 CGO，产出纯静态二进制，目标节点无需任何运行时依赖 |
-   | `GOOS` | 目标操作系统，Go 支持 `linux` / `darwin`（macOS）/ `windows` 等，按目标节点系统填写 |
+   | `GOOS` | 目标操作系统，固定 `linux`（工具内存观测依赖 Linux `/proc` 接口，其他系统产物无法正常使用，运行环境要求见表 3） |
    | `GOARCH` | 目标架构：`arm64`（ARM 服务器，如鲲鹏）、`amd64`（x86_64）、`loong64`（LoongArch）等，按目标节点架构填写；其他架构组合同理，只需调整 `GOARCH` 取值 |
    | `-trimpath` | 去除二进制中的本机路径信息（构建路径脱敏） |
    | `-o sandbox-bench-arm64` | 输出文件名，`-o` 后名字可自定义（与模块名无关，按部署习惯命名即可） |
@@ -131,6 +133,8 @@ go test -race ./...
 
 期望全部用例通过。
 
+说明：`-race` 依赖 CGO 与系统 C 工具链（需要 `CGO_ENABLED=1` 且已安装 gcc/clang），且仅部分架构支持。若环境未安装 C 工具链、全局设置了 `CGO_ENABLED=0`，或目标架构不受支持，`go test -race` 会报 `-race requires cgo` 类错误——这是环境限制而非用例失败，以 `go test -count=1 ./...` 通过即可完成功能验证。
+
 ## 通用运行配置
 
 ### 环境变量
@@ -156,7 +160,7 @@ export E2B_TEMPLATE_ID=<模板ID>
 关键字段说明：
 
 - `<API地址>`：平台控制面 API 基地址，形如 `http://<主机IP>:<端口>`，不带版本路径后缀。
-- `<API密钥>`：平台签发的 API 密钥。
+- `<API密钥>`：平台签发的 API 密钥。已导出 `E2B_API_KEY` 时无需再传 `--api-key` 参数（工具自动读取）；建议避免在命令行显式传入密钥，命令行参数对本机所有用户可见（`ps` / `/proc`）且会写入 shell 历史。
 - `<模板ID>`：创建请求 templateID 字段的取值，具体含义随平台而异，同一平台内模板 ID 与快照 ID 是两个不同概念，不可混用：
   - CubeSandbox：传平台模板 ID（模板是独立资源概念）；快照 ID 仅用于 restore 场景的 `--snapshot-id` 参数。
   - AgentENV：无独立模板概念，快照即模板，必须传平台已存在的快照 ID。
@@ -184,15 +188,15 @@ export E2B_TEMPLATE_ID=<模板ID>
 
 ### 预算参数
 
-每个请求内部分三个阶段顺序执行：prepare（准备源资源，如快照场景的源沙箱）、target（被测操作本体）、cleanup（请求内清理）。预算即该阶段的超时上限：超时则该请求在该阶段记失败（`timed_out`），测试继续推进，不会无限等待。三段预算相互独立，慢准备阶段不会侵占目标操作的预算，超时发生哪段就归因到哪段。正常测试无需调整，平台创建明显偏慢（大镜像、低配节点）时可调大 `--prepare-budget`：
+每个请求内部分三个阶段顺序执行：prepare（准备源资源，如快照场景的源沙箱）、target（被测操作本体）、cleanup（请求内清理）。预算即该阶段的超时上限：任一阶段超时都记该请求失败（`success=false`）并继续推进，不会无限等待。三段预算相互独立，慢准备阶段不会侵占目标操作的预算。其中仅 target 段超时置 `timed_out=true`，prepare / cleanup 段超时不置该标记、超时原因在 `error` 信息中体现（与「指标口径与结果解读」的超时归因口径一致）。正常测试无需调整：被测操作本体偏慢（create / restore / multi-image 在低配节点跑大镜像）时调大 `--request-budget`；源资源准备偏慢（snapshot / rollback 的源沙箱创建）时调大 `--prepare-budget`：
 
 **表 7** 预算参数
 
 | 参数 | 默认值 | 说明 |
 | --- | --- | --- |
-| `--prepare-budget` | 120s | prepare 段预算（源资源创建，如快照场景的源沙箱） |
+| `--prepare-budget` | 120s | prepare 段预算（源资源创建，如快照场景的源沙箱；超时记失败，`timed_out` 不置位） |
 | `--request-budget` | 60s | target 段预算（被测操作本体，超时记 `timed_out`） |
-| `--cleanup-budget` | 60s | cleanup 段预算（请求内清理） |
+| `--cleanup-budget` | 60s | cleanup 段预算（请求内清理；超时记失败，`timed_out` 不置位） |
 
 ### 场景专用参数
 
@@ -226,7 +230,7 @@ export E2B_TEMPLATE_ID=<模板ID>
 ./sandbox-bench \
   --scenario create \
   --platform <平台取值> \
-  --api-url "$E2B_API_URL" --api-key "$E2B_API_KEY" --template "$E2B_TEMPLATE_ID" \
+  --api-url "$E2B_API_URL" --template "$E2B_TEMPLATE_ID" \
   --requests 10 --concurrency 5 --rounds 3 --warmup 1 \
   --output result.json --markdown-output result.md
 ```
@@ -278,7 +282,7 @@ export E2B_TEMPLATE_ID=<模板ID>
 
    ```bash
    ./sandbox-bench --scenario create --platform cubesandbox \
-     --api-url "$E2B_API_URL" --api-key "$E2B_API_KEY" --template "$E2B_TEMPLATE_ID" \
+     --api-url "$E2B_API_URL" --template "$E2B_TEMPLATE_ID" \
      --requests 10 --concurrency 5 --rounds 3 --warmup 1 \
      --output create.json --markdown-output create.md
    ```
@@ -343,7 +347,7 @@ AgentENV 的控制面 API 仅监听部署节点的回环地址（`127.0.0.1:8000
 
    ```bash
    ./sandbox-bench --scenario create --platform agentenv \
-     --api-url "$E2B_API_URL" --api-key "$E2B_API_KEY" --template "$E2B_TEMPLATE_ID" \
+     --api-url "$E2B_API_URL" --template "$E2B_TEMPLATE_ID" \
      --requests 10 --concurrency 5 --rounds 3 --warmup 1 \
      --output create.json --markdown-output create.md
    ```
@@ -387,7 +391,7 @@ E2B 统一使用 `--platform infra` 取值——`infra` 是所有 E2B 兼容平�
 
    ```bash
    ./sandbox-bench --scenario create --platform infra \
-     --api-url "$E2B_API_URL" --api-key "$E2B_API_KEY" --template "$E2B_TEMPLATE_ID" \
+     --api-url "$E2B_API_URL" --template "$E2B_TEMPLATE_ID" \
      --requests 10 --concurrency 5 --rounds 3 --warmup 1 \
      --output create.json --markdown-output create.md
    ```
@@ -503,13 +507,13 @@ CubeSandbox（composite）与 AgentENV（composite / endpoint）适用；E2B 26.
 
 ### 每请求三阶段计时模型
 
-```
+```text
 prepare（--prepare-budget）   ← 不计时（源资源创建）
 target（--request-budget）    ← 计时对象（duration_ms）
 cleanup（--cleanup-budget）   ← 不计时（create-delete 模式的删除耗时单独记录）
 ```
 
-超时只归因 target 段（`timed_out`）。target 的执行上下文在 prepare 成功后才创建，慢 prepare 不会侵占 target 预算，保证超时归因不失真。
+仅 target 段超时置 `timed_out=true`；prepare / cleanup 段超时同样记该请求失败，但不置该标记，超时原因在 `error` 信息中体现（与「预算参数」的口径一致）。target 的执行上下文在 prepare 成功后才创建，慢 prepare 不会侵占 target 预算，保证超时归因不失真。
 
 ### 指标定义
 
@@ -577,7 +581,7 @@ cleanup（--cleanup-budget）   ← 不计时（create-delete 模式的删除耗
 
 ### 报告结构
 
-```
+```text
 Report
 ├── generated_at
 ├── config                         # 运行配置（不含 API 密钥）
