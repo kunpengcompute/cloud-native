@@ -17,7 +17,6 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
-	_ "net/http/pprof"
 	"os"
 	"os/user"
 	"slices"
@@ -217,28 +216,13 @@ func main() {
 			"Root is required only when the PMU collector is enabled. " +
 			"If not, running as unprivileged user is recommended.")
 	}
-	http.Handle(*metricsPath, newHandler(!*disableExporterMetrics, *maxRequests, logger))
-	if *metricsPath != "/" {
-		landingConfig := web.LandingConfig{
-			Name:        "Kunpeng Performance Montor",
-			Description: "Performance Montoring Exporter for Kunpeng Server",
-			Version:     version.Info(),
-			Links: []web.LandingLinks{
-				{
-					Address: *metricsPath,
-					Text:    "Metrics",
-				},
-			},
-		}
-		landingPage, err := web.NewLandingPage(landingConfig)
-		if err != nil {
-			logger.Error(err.Error())
-			os.Exit(1)
-		}
-		http.Handle("/", landingPage)
+	webHandler, err := newWebHandler(*metricsPath, newHandler(!*disableExporterMetrics, *maxRequests, logger))
+	if err != nil {
+		logger.Error(err.Error())
+		os.Exit(1)
 	}
 
-	server := &http.Server{}
+	server := &http.Server{Handler: webHandler}
 	if err := web.ListenAndServe(server, toolkitFlags, logger); err != nil {
 		logger.Error(err.Error())
 		os.Exit(1)
