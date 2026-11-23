@@ -82,10 +82,19 @@ sandbox-bench 源码位于本仓库 `pkg/sandbox-bench/bench/` 目录。
 
    静态编译产物无动态库依赖，适合直接复制到目标主机运行。
 
+   需要满足二进制安全加固要求（PIE + 立即绑定）时，使用加固编译：
+
+   ```bash
+   go build -buildmode=pie -ldflags "-s -w -bindnow" -o sandbox-bench .
+   ```
+
+   （go1.23 及以后版本语法，本文档环境为 Go 1.24+ 适用此命令。go1.23 以前版本需改用外部链接写法：`go build -buildmode=pie -ldflags "-s -w -linkmode 'external' -extldflags '-Wl,-z,now'" -o sandbox-bench .`）
+
    编译方式选择说明：
 
    - 步骤 1 的普通编译：产物在**本机**运行即可，构建与运行同一台机器时最简单。
    - 步骤 2 的静态编译（`CGO_ENABLED=0`）：产物需要**分发到其他主机**运行时使用。普通编译产物运行时依赖构建机的 glibc 动态库版本，目标主机 glibc 版本较旧时会报 `libc.so.6: version ... not found` 类错误；静态编译把全部依赖打进单个文件，对目标主机的发行版和已装库没有任何要求，实现「一次编译、到处运行」。
+   - 加固编译（`-buildmode=pie`）：产物需满足 PIE / 立即绑定等二进制安全基线（如安全扫描整改）时使用；go1.23 以前语法的外部链接模式依赖系统 C 工具链。
 
 3. （可选）交叉编译。
 
@@ -128,12 +137,12 @@ sandbox-bench 源码位于本仓库 `pkg/sandbox-bench/bench/` 目录。
 
 ```bash
 go test -count=1 ./...
-go test -race ./...
+CGO_ENABLED=1 CGO_CFLAGS="-fstack-protector-strong" go test -race ./...
 ```
 
 期望全部用例通过。
 
-说明：`-race` 依赖 CGO 与系统 C 工具链（需要 `CGO_ENABLED=1` 且已安装 gcc/clang），且仅部分架构支持（linux/amd64、linux/arm64 可用）。若环境未安装 C 工具链、全局设置了 `CGO_ENABLED=0`，或目标架构不受支持，`go test -race` 会报 `-race requires cgo` 类错误——这是环境限制而非用例失败，以 `go test -count=1 ./...` 通过即可完成功能验证。
+说明：`-race` 依赖 CGO 与系统 C 工具链（需要 `CGO_ENABLED=1` 且已安装 gcc/clang），且仅部分架构支持（linux/amd64、linux/arm64 可用）。若环境未安装 C 工具链、全局设置了 `CGO_ENABLED=0`，或目标架构不受支持，`go test -race` 会报 `-race requires cgo` 类错误——这是环境限制而非用例失败，以 `go test -count=1 ./...` 通过即可完成功能验证。启用 CGO 的编译（含 `-race` 测试）建议附加 `CGO_CFLAGS="-fstack-protector-strong"` 启用栈保护，满足二进制安全加固要求。
 
 ## 通用运行配置
 
