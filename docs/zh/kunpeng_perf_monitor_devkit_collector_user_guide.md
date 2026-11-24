@@ -19,14 +19,14 @@ DevKit Collector是kunpeng-perf-monitor中基于[Kunpeng DevKit Tuner CLI](https
 
 本文提供以下两种部署模式。
 
-- NodePort独立模式：用于首次部署和快速验证，可以通过节点IP和端口`30010`查看当前指标。该模式不依赖kube-prometheus，不保存历史数据，也不能在Grafana中查看指标趋势。
-- Prometheus模式：用于持续采集、存储和可视化指标。该模式要求集群已经部署kube-prometheus，并通过ServiceMonitor将DevKit Collector接入Prometheus；本文后续使用Grafana进行指标可视化，因此Grafana也必须处于可用状态（kube-prometheus完整部署时会包含Grafana的部署，不需要单独操作）。
+- 独立模式：用于首次部署和快速验证。部署清单创建ClusterIP Service并为插件启用HTTPS和Basic Auth，可使用端口转发查看当前指标。该模式不依赖kube-prometheus，不保存历史数据，也不能在Grafana中查看指标趋势。
+- Prometheus模式：用于持续采集、存储和可视化指标。该模式要求集群已经部署kube-prometheus，并通过ServiceMonitor将DevKit Collector接入Prometheus；接入接入Prometheus后可使用Grafana进行指标可视化（kube-prometheus完整部署时会包含Grafana的部署，不需要单独操作）。
 
-首次使用时建议先部署NodePort独立模式，确认DevKit Collector可以正常采集指标后，再根据需要切换到Prometheus模式。
+首次使用时建议先部署独立模式，确认DevKit Collector可以正常采集指标后，再根据需要切换到Prometheus模式。
 
 >![](public_sys-resources/icon-note.gif) **说明：** 
 >
-> NodePort独立模式和Prometheus模式使用相同名称的Kubernetes资源，两种模式不能同时部署。切换模式前需要先卸载当前模式。
+> 独立模式和Prometheus模式使用相同名称的Kubernetes资源，两种模式不能同时部署。切换模式前需要先卸载当前模式。
 
 ## 环境要求<a name="devkit-collector-environment-requirements"></a>
 
@@ -57,7 +57,7 @@ DevKit Collector是kunpeng-perf-monitor中基于[Kunpeng DevKit Tuner CLI](https
 |操作系统|openEuler 24.03 LTS SP3|[openEuler 24.03 LTS SP3下载页面](https://www.openeuler.org/zh/download/archive/detail/?version=openEuler%2024.03%20LTS%20SP3)||
 |Kubernetes|1.28.14|可参考[sealos部署k8s集群](https://sealos.run/docs/advanced/k8s/getting-started)进行快速部署。|DevKit Collector运行环境|
 |containerd|1.7.13|使用sealos安装k8s v1.28.14时一同安装|Kubernetes容器运行时|
-|Go|推荐 1.25.0|[Go官方下载页面](https://go.dev/dl/)|若官方链接下载速度太慢可替换为其他可信的国内下载源|
+|Go|推荐1.25.0|[Go官方下载页面](https://go.dev/dl/)|若官方链接下载速度太慢可替换为其他可信的国内下载源|
 |Docker|18.09.0|yum安装|用于构建kunpeng-perf-monitor镜像|
 |kube-prometheus|release-0.16|参考[kube-prometheus release-0.16官方文档](https://github.com/prometheus-operator/kube-prometheus/tree/release-0.16)进行安装和部署|Prometheus模式的前置环境|
 
@@ -69,25 +69,11 @@ Docker只用于构建`kunpeng-perf-monitor`镜像，Kubernetes节点使用contai
 kubectl get nodes -L kubernetes.io/arch -o wide
 ```
 
-目标节点应处于`Ready`状态，`kubernetes.io/arch`应为`arm64`。当前用户还应具有创建DaemonSet、Service、ConfigMap、ServiceAccount、Role和RoleBinding等资源的权限。
+目标节点应处于`Ready`状态，`kubernetes.io/arch`应为`arm64`。
 
-## 开放端口说明
+当前用户还应具有创建DaemonSet、Service、ConfigMap、Secret、ServiceAccount、Role和RoleBinding等资源的权限。
 
-DevKit Collector通过HTTP暴露Prometheus指标，默认不启用认证和TLS；生产环境应通过Kubernetes NetworkPolicy、防火墙或安全组限制允许访问的源地址。
-
-NodePort独立模式为了便于在物理机获取指标，对应的部署文件中配置了`nodePort`为`30010`。在实际使用中，若无此需求可删除相关NodePort配置，不在物理机暴露相关端口。
-
-Prometheus模式下，Prometheus根据ServiceMonitor发现目标并直接抓取DevKit Collector Pod的`9100`端口。DevKit Collector程序本身不对集群外部暴露相关端口。
-
-|源设备|源IP|源端口|目的设备|目的IP|目的端口<br>（侦听）|协议|端口说明|侦听端口是否可更改|认证方式|加密方式|所属平面|版本|特殊场景|备注|
-|--|--|--|--|--|--|--|--|--|--|--|--|--|--|--|
-|Kubernetes节点|DevKit Collector Pod IP|9100|Kubernetes节点(DevKit Collector NodePort)|&lt;Kubernetes节点IP&gt;|30010|TCP|访问DevKit Collector的/metrics接口，验证当前采集结果。|是。修改deployment-devkit.yaml中Service的nodePort，并调整访问地址。|无|无，HTTP明文|运维管理平面|kunpeng-perf-monitor 1.0|仅NodePort独立模式|Service将30010转发到Collector Pod的9100；建议仅向运维网段开放。|
-
->![](public_sys-resources/icon-note.gif) **说明：** 
->
-> `30010`是示例NodePort。修改时应避开集群NodePort范围内已占用的端口，并同步调整防火墙或安全组规则。
-
-## 编译镜像 <a name="devkit-collector-build"></a>
+## 编译镜像<a name="devkit-collector-build"></a>
 
 编译前请确保编译镜像的服务器可以访问Go module、DevKit Tuner CLI下载地址，并能拉取容器基础镜像。
 
@@ -100,7 +86,7 @@ go version
 docker version
 ```
 
-Go版本推荐 1.25，Docker daemon应处于可用状态。
+Go版本推荐1.25，Docker daemon应处于可用状态。
 
 **操作步骤<a name="devkit-collector-build-steps"></a>**
 
@@ -160,9 +146,121 @@ Go版本推荐 1.25，Docker daemon应处于可用状态。
 >
 > 部署清单使用`imagePullPolicy: IfNotPresent`，可避免重复拉取镜像。如果导入镜像前环境内已有`kunpeng-perf-monitor:1.0`镜像，需要删除节点上的旧镜像或导入后确认镜像内容已经更新。
 
+## 准备证书与认证配置<a name="devkit-collector-security-preparation"></a>
+
+kunpeng-perf-monitor默认通过`/metrics`提供指标，支持通过`--web.listen-address`设置监听地址和端口，通过`--web.config.file`加载HTTPS和Basic Auth配置。
+
+使用本文任一种部署清单前，都需要准备HTTPS证书和Basic Auth配置。在master节点准备一次并创建Secret后，Kubernetes会将Secret挂载到各节点的插件Pod，无需在每个节点重复创建证书。
+
+以下准备步骤在master节点的同一个Bash终端中按顺序执行，需要`kubectl`、`openssl`和`htpasswd`。若缺少`openssl`或`htpasswd`，可在openEuler上使用root权限执行以下命令，下载并安装`openssl`和提供`htpasswd`的`httpd-tools`。
+
+```bash
+yum install -y openssl httpd-tools
+```
+
+检查所需命令是否可用，正常情况下会输出各命令的路径。
+
+```bash
+command -v kubectl openssl htpasswd
+```
+
+1. 准备证书文件。
+
+    先创建证书和凭据的存储目录。以下示例使用当前账号的固定目录`$HOME/.config/kunpeng-perf-monitor/security`，通过`umask 077`和`chmod 700`限制其他账号访问。
+
+    ```bash
+    umask 077
+    PERF_MONITOR_SECURITY_DIR="$HOME/.config/kunpeng-perf-monitor/security"
+    mkdir -p "$PERF_MONITOR_SECURITY_DIR"
+    chmod 700 "$PERF_MONITOR_SECURITY_DIR"
+    printf 'Security files: %s\n' "$PERF_MONITOR_SECURITY_DIR"
+    ```
+
+    再生成有效期为365天的自签证书用于验证，并将自签证书复制为供客户端校验使用的`ca.crt`。已有匹配服务名称的有效`tls.crt`、`tls.key`和`ca.crt`时，可复用这些文件并跳过以下命令。建议生产环境使用受信任CA签发的证书。
+
+    ```bash
+    openssl req -x509 -newkey rsa:3072 -sha256 -nodes -days 365 \
+      -keyout "$PERF_MONITOR_SECURITY_DIR/tls.key" \
+      -out "$PERF_MONITOR_SECURITY_DIR/tls.crt" \
+      -subj '/CN=kunpeng-perf-monitor-devkit.default.svc' \
+      -addext 'subjectAltName=DNS:kunpeng-perf-monitor.default.svc,DNS:kunpeng-perf-monitor-devkit.default.svc' \
+      -addext 'extendedKeyUsage=serverAuth'
+    cp "$PERF_MONITOR_SECURITY_DIR/tls.crt" "$PERF_MONITOR_SECURITY_DIR/ca.crt"
+    ```
+
+    `tls.crt`是服务端证书，`tls.key`是私钥，`ca.crt`供客户端校验证书。证书包含服务名称`kunpeng-perf-monitor-devkit.default.svc`，与后续访问地址和ServiceMonitor配置一致。
+
+2. 设置认证密码并生成服务端配置。
+
+    先单独执行以下命令，按提示输入密码并回车。输入时终端不显示密码字符，建议使用强密码并妥善保存。
+
+    ```bash
+    read -r -s -p 'Prometheus scrape password: ' PERF_MONITOR_PASSWORD
+    ```
+
+    完成密码输入后，再执行以下命令，通过`htpasswd`生成服务端使用的bcrypt哈希，并将Prometheus抓取时使用的原始密码和用户名分别保存在`password`和`username`文件中。
+
+    ```bash
+    printf '\n'
+    printf '%s\n' "$PERF_MONITOR_PASSWORD" | \
+      htpasswd -niBC 10 prometheus > "$PERF_MONITOR_SECURITY_DIR/htpasswd"
+    printf '%s' "$PERF_MONITOR_PASSWORD" > "$PERF_MONITOR_SECURITY_DIR/password"
+    printf '%s' prometheus > "$PERF_MONITOR_SECURITY_DIR/username"
+    unset PERF_MONITOR_PASSWORD
+    ```
+
+    再生成`web-config.yaml`，指定证书路径和认证用户。部署清单通过`--web.config.file`配置插件读取该文件。
+
+    ```bash
+    PERF_MONITOR_BCRYPT="$(cut -d: -f2 "$PERF_MONITOR_SECURITY_DIR/htpasswd")"
+    cat > "$PERF_MONITOR_SECURITY_DIR/web-config.yaml" <<EOF_CONFIG
+    tls_server_config:
+      cert_file: /etc/kunpeng-perf-monitor/tls/tls.crt
+      key_file: /etc/kunpeng-perf-monitor/tls/tls.key
+    basic_auth_users:
+      prometheus: "$PERF_MONITOR_BCRYPT"
+    EOF_CONFIG
+    unset PERF_MONITOR_BCRYPT
+    ```
+
+3. 创建证书Secret。
+
+    `kunpeng-perf-monitor-tls`保存服务端证书和私钥，部署清单将其挂载到插件容器的`/etc/kunpeng-perf-monitor/tls`目录，用于提供HTTPS服务。
+
+    ```bash
+    kubectl -n default create secret tls kunpeng-perf-monitor-tls \
+      --cert="$PERF_MONITOR_SECURITY_DIR/tls.crt" \
+      --key="$PERF_MONITOR_SECURITY_DIR/tls.key" \
+      --dry-run=client -o yaml | kubectl apply -f -
+    ```
+
+4. 创建认证配置Secret。
+
+    `kunpeng-perf-monitor-web-config`保存`web-config.yaml`，部署清单将其挂载到`/etc/kunpeng-perf-monitor/web`目录，插件通过`--web.config.file`读取。`--dry-run=client -o yaml`生成Secret清单，`kubectl apply -f -`将其创建或更新到集群。
+
+    ```bash
+    kubectl -n default create secret generic kunpeng-perf-monitor-web-config \
+      --from-file=web-config.yaml="$PERF_MONITOR_SECURITY_DIR/web-config.yaml" \
+      --dry-run=client -o yaml | kubectl apply -f -
+    ```
+
+5. 仅Prometheus模式需要创建抓取凭据Secret，**独立模式跳过此步**。
+
+    `kunpeng-perf-monitor-scrape`保存用户名、密码和CA证书，供Prometheus验证插件证书并通过认证。本文的ServiceMonitor引用该Secret，Prometheus Operator据此生成抓取配置，无需向Prometheus提供插件的私钥。该Secret必须与ServiceMonitor同处`default`命名空间。
+
+    ```bash
+    kubectl -n default create secret generic kunpeng-perf-monitor-scrape \
+      --from-file=username="$PERF_MONITOR_SECURITY_DIR/username" \
+      --from-file=password="$PERF_MONITOR_SECURITY_DIR/password" \
+      --from-file=ca.crt="$PERF_MONITOR_SECURITY_DIR/ca.crt" \
+      --dry-run=client -o yaml | kubectl apply -f -
+    ```
+
+建议保留master节点上的证书目录，供后续验证和备份使用，并妥善保存私钥和密码。
+
 ## 部署DevKit Collector<a name="devkit-collector-deployment"></a>
 
-本节命令在已经获取源码并能访问Kubernetes集群的控制节点上执行。首次使用时，建议先部署NodePort独立模式。
+本节命令在已经获取源码并能访问Kubernetes集群的master节点上执行。首次使用时，建议先部署独立模式。
 
 部署清单`config/kunpeng-perf-monitor/k8s/deployment-devkit.yaml`会在`default`命名空间创建以下资源。
 
@@ -174,7 +272,7 @@ Go版本推荐 1.25，Docker daemon应处于可用状态。
 |Role和RoleBinding|kunpeng-perf-monitor-config-reader|
 |ConfigMap|kunpeng-perf-monitor-devkit-config|
 |DaemonSet|kunpeng-perf-monitor-devkit|
-|Service|kunpeng-perf-monitor-devkit|
+|Service（ClusterIP）|kunpeng-perf-monitor-devkit|
 |容器端口|9100|
 |DevKit Tuner CLI|/opt/devkit/devkit|
 
@@ -182,7 +280,7 @@ Go版本推荐 1.25，Docker daemon应处于可用状态。
 > Kunpeng DevKit Tuner CLI利用PMU抓取相关数据，因此部署文件将DaemonSet以root用户运行，并添加`SYS_ADMIN` capability，同时以只读方式挂载CPU和PMU相关sysfs。部署前应确认这些权限符合所在集群的安全策略。
 > 此外DaemonSet设置了`hostPID: true`，用以获取节点上的进程信息。
 
-**部署NodePort独立模式<a name="devkit-collector-nodeport-deployment"></a>**
+**部署独立模式<a name="devkit-collector-standalone-deployment"></a>**
 
 1. 进入源码目录。
 
@@ -196,7 +294,7 @@ Go版本推荐 1.25，Docker daemon应处于可用状态。
     kubectl delete -f config/kunpeng-perf-monitor/k8s/devkit-prometheus/deployment.yaml --ignore-not-found
     ```
 
-3. 部署NodePort独立模式的DevKit Collector。
+3. 部署独立模式的DevKit Collector。
 
     ```bash
     kubectl apply -f config/kunpeng-perf-monitor/k8s/deployment-devkit.yaml
@@ -217,7 +315,7 @@ Go版本推荐 1.25，Docker daemon应处于可用状态。
     kubectl get daemonset,pod,service -o wide
     ```
 
-    每个符合条件的节点应运行一个`Running`且`Ready`的Pod。Service类型应为`NodePort`，端口应包含`9100:30010/TCP`。类似如下输出：
+    每个符合条件的节点应运行一个`Running`且`Ready`的Pod。Service类型应为`ClusterIP`，端口应包含`9100/TCP`。类似如下输出：
 
     ```output
     NAME                                         DESIRED   CURRENT   READY   UP-TO-DATE   AVAILABLE   NODE SELECTOR              AGE   CONTAINERS             IMAGES                     SELECTOR
@@ -228,7 +326,7 @@ Go版本推荐 1.25，Docker daemon应处于可用状态。
 
     NAME                                  TYPE        CLUSTER-IP    EXTERNAL-IP   PORT(S)          AGE   SELECTOR
     service/kubernetes                    ClusterIP   10.96.0.1     <none>        443/TCP          21d   <none>
-    service/kunpeng-perf-monitor-devkit   NodePort    10.96.1.186   <none>        9100:30010/TCP   43h   app.kubernetes.io/component=devkit-collector,app.kubernetes.io/name=kunpeng-perf-monitor
+    service/kunpeng-perf-monitor-devkit   ClusterIP   10.96.1.186   <none>        9100/TCP   43h   app.kubernetes.io/component=devkit-collector,app.kubernetes.io/name=kunpeng-perf-monitor
     ```
 
 **（可选）部署Prometheus模式<a name="devkit-collector-prometheus-deployment"></a>**
@@ -244,7 +342,7 @@ Go版本推荐 1.25，Docker daemon应处于可用状态。
 
     应能查询到`ServiceMonitor`资源以及`prometheus-k8s`和`grafana`两个Service，此时才可进行Devkit Collector的部署。
 
-2. 删除NodePort独立模式并等待旧Pod删除完成。
+2. 删除独立模式并等待旧Pod删除完成。
 
     ```bash
     kubectl delete -f config/kunpeng-perf-monitor/k8s/deployment-devkit.yaml \
@@ -253,7 +351,7 @@ Go版本推荐 1.25，Docker daemon应处于可用状态。
       -l app.kubernetes.io/component=devkit-collector --timeout=5m
     ```
 
-    如果此前未部署NodePort独立模式，第二条命令可能提示没有匹配资源，可以继续下一步。
+    如果此前未部署独立模式，第二条命令可能提示没有匹配资源，可以继续下一步。
 
 3. 部署Prometheus模式的Devkit Collector。
 
@@ -263,14 +361,21 @@ Go版本推荐 1.25，Docker daemon应处于可用状态。
       daemonset/kunpeng-perf-monitor-devkit --timeout=5m
     ```
 
-4. 查看Service和ServiceMonitor。
+4. 检查插件的Service。
 
     ```bash
     kubectl -n default get service kunpeng-perf-monitor-devkit
-    kubectl -n default get servicemonitor kunpeng-perf-monitor-devkit -o yaml | grep endpoints
     ```
 
-    Service类型应为`ClusterIP`，ServiceMonitor的采集路径为`/metrics`，每个Ready Pod应对应一个endpoint。
+    该Service位于`default`命名空间，类型应为`ClusterIP`，端口应包含`9100/TCP`。
+
+5. 检查插件的ServiceMonitor。
+
+    ```bash
+    kubectl -n default get servicemonitor kunpeng-perf-monitor-devkit -o yaml
+    ```
+
+    该ServiceMonitor由插件的Prometheus模式部署清单创建，用于配置Prometheus发现和抓取插件指标。`scheme`应为`https`，路径应为`/metrics`。`basicAuth`和`tlsConfig`引用的`kunpeng-perf-monitor-scrape` Secret必须位于ServiceMonitor所在的`default`命名空间；证书校验使用`kunpeng-perf-monitor-devkit.default.svc`，建议保留CA和主机名校验。
 
 ## 使用DevKit Collector<a name="devkit-collector-usage"></a>
 
@@ -278,33 +383,38 @@ Go版本推荐 1.25，Docker daemon应处于可用状态。
 
 DevKit Collector启动后会立即开始首次采集。TopDown和Memory在同一个Pod中串行执行，建议在Pod就绪后等待约15秒，再检查指标。
 
-**NodePort独立模式<a name="devkit-collector-nodeport-verification"></a>**
+**独立模式<a name="devkit-collector-standalone-verification"></a>**
 
-1. 查看Pod所在节点的`INTERNAL-IP`。
+建议使用以下本机端口转发方式验证指标。端口转发由master节点上的`kubectl`建立，需要当前账号具有相应的Kubernetes权限。
 
-    假设节点名称为`master`，使用如下命令查看该节点的`INTERNAL-IP`。
-
-    ```bash
-    kubectl get node master -o wide
-    ```
-
-    参考输出：
-
-    ```output
-    NAME     STATUS   ROLES                  AGE   VERSION    INTERNAL-IP     EXTERNAL-IP   OS-IMAGE                    KERNEL-VERSION                             CONTAINER-RUNTIME
-    master   Ready    control-plane,worker   22d   v1.28.14   192.168.122.2   <none>        openEuler 24.03 (LTS-SP3)   6.6.0   containerd://1.6.22.28
-    ```
-
-    记录该节点的`INTERNAL-IP`（示例为`192.168.122.2`），下文使用`<node-ip>`表示该地址。
-
-2. 访问指标接口即可查看相关指标。
+1. 在master节点建立仅本机可访问的端口转发，并保持该终端运行。
 
     ```bash
-    curl http://<node-ip>:30010/metrics | \
+    kubectl -n default port-forward --address 127.0.0.1 \
+      service/kunpeng-perf-monitor-devkit 19100:9100
+    ```
+
+    示例中的`19100`是`kubectl`在master节点上监听的本机端口，`9100`是Service转发到插件Pod的指标端口。如需更改本机端口，请同步修改本条命令和下一步`curl`命令中的`19100`。
+
+    同一个Service可以对应多个节点上的插件Pod。这条命令会从中自动选择一个Pod并建立连接，因此下一步查看的是该Pod所在节点的指标。如需验证指定节点，可根据部署检查输出中的`NODE`列找到该节点的插件Pod，再将命令中的`service/kunpeng-perf-monitor-devkit`替换为`pod/<pod-name>`。
+
+2. 在同一master节点使用同一账号打开另一个终端，先设置证书存储目录。如果使用自定义目录，此处需填写准备证书时的相同路径。
+
+    ```bash
+    PERF_MONITOR_SECURITY_DIR="$HOME/.config/kunpeng-perf-monitor/security"
+    ```
+
+    再单独执行以下命令访问指标，按`curl`提示输入此前设置的密码。
+
+    ```bash
+    curl --noproxy kunpeng-perf-monitor-devkit.default.svc \
+      --resolve kunpeng-perf-monitor-devkit.default.svc:19100:127.0.0.1 \
+      --cacert "$PERF_MONITOR_SECURITY_DIR/ca.crt" --user prometheus \
+      https://kunpeng-perf-monitor-devkit.default.svc:19100/metrics | \
       grep -E kunpeng_node_devkit
     ```
 
-    默认system采集范围下，回显中应包含以下指标。
+    `--resolve`保留证书中的服务名称，同时将连接指向本机转发端口；`--cacert`指定用于校验服务端证书的CA证书。建议使用`--cacert`校验服务端证书，避免通过`-k`跳过校验。默认system采集范围下，回显中应包含以下指标。
 
     ```output
     kunpeng_node_devkit_topdown_collection_success{target="system",target_type="system"} 1
@@ -315,70 +425,29 @@ DevKit Collector启动后会立即开始首次采集。TopDown和Memory在同一
 
 **Prometheus模式<a name="devkit-collector-prometheus-verification"></a>**
 
->![](public_sys-resources/icon-note.gif) **说明：** 
-    >
-    > - 默认的kube-prometheus部署时，Prometheus服务以ClusterIP形式部署，**仅在集群内可访问**。若想在集群外（如对应节点的物理机）访问，需要将其配置为**NodePort**。配置参考如下的 **配置Prometheus和Grafana的NodePort** 小节。
-    > - Grafana是kube-prometheus内置的图形化操作界面，可便捷查询指标，后文也将会使用它进行指标查询，所以一并配置为NodePort。
+kube-prometheus默认通过ClusterIP提供Prometheus和Grafana服务，在集群内访问。
 
-**（可选）配置Prometheus和Grafana的NodePort**
-  kube-prometheus默认部署时，Prometheus和Grafana的Service类型为ClusterIP，仅在集群内可访问。如果需要在外部访问这两个服务，需要将它们的类型改为NodePort。修改内容参考：
-  
-      在kube-prometheus的`manifests/`目录下，对两个Service文件进行如下修改,其中nodePort设定值可根据实际情况调整。
-      `grafana-service.yaml`：`spec.type`改为`NodePort`，为http端口指定`nodePort: 30000`。
+如果需要从其他机器访问Prometheus或Grafana，建议根据实际环境自行配置相关访问限制。
 
-      ```yaml
-      spec:
-        type: NodePort
-        ports:
-        - name: http
-          port: 3000
-          targetPort: http
-          nodePort: 30000
-      ```
-
-      `prometheus-service.yaml`（Service名`prometheus-k8s`）：`spec.type`改为`NodePort`，为web端口指定`nodePort: 30090`（`reloader-web`端口不对外暴露，由系统自动分配）。
-
-      ```yaml
-      spec:
-        type: NodePort
-        ports:
-        - name: web
-          port: 9090
-          targetPort: web
-          nodePort: 30090
-        - name: reloader-web
-          port: 8080
-          targetPort: reloader-web
-      ```
-
-      在kube-prometheus源码根目录执行以下命令，使修改后的Service配置生效。
-
-      ```bash
-      kubectl apply -f manifests/grafana-service.yaml \
-        -f manifests/prometheus-service.yaml
-      ```
-
-      应用完成后，执行以下命令确认两个Service已更新为NodePort，并记录实际分配的端口。
-
-      ```bash
-      kubectl -n monitoring get service grafana prometheus-k8s
-      ```
-  
-1. 确认Prometheus Service的地址和端口 `<prometheus-address>:<port>`。
-  
-    **查询`<prometheus-address>:<port>`**
-    运行如下命令。
+1. 检查kube-prometheus部署的Prometheus和Grafana Service。
 
     ```bash
-    kubectl get svc -A | grep -i prometheus
+    kubectl -n monitoring get service prometheus-k8s grafana
     ```
 
-    从输出中找到Prometheus Service所在的命名空间（默认为monitoring）、Service名称（默认为prometheus-k8s）和`PORT(S)`（默认为9090）。如果按照上述参考配置Prometheus的NodePort，则`PORT(S)`为`9090:30090/TCP`中，`9090`是Service端口，`30090`是NodePort。
+    这两个Service位于`monitoring`命名空间，分别提供Prometheus和Grafana的访问入口，默认类型为`ClusterIP`。
 
-      - 在集群内访问Prometheus时，`<prometheus-address>`即为Service的`CLUSTER-IP`，`<port>`填写Service端口。
-      - 通过NodePort从集群外访问Prometheus时，`<prometheus-address>`填写节点的`INTERNAL-IP`，`<port>`填写`PORT(S)`中冒号后的NodePort。节点地址可以通过`kubectl get node <node-name> -o wide`确认。
+2. 检查kunpeng-perf-monitor部署清单创建的ServiceMonitor。
 
-2. 将`<prometheus-address>:<port>`替换为上一步确认的实际地址和端口，查询active target。
+    ```bash
+    kubectl -n default get servicemonitor kunpeng-perf-monitor-devkit -o yaml
+    ```
+
+    该资源位于`default`命名空间，定义Prometheus抓取插件指标的方式。检查其中的`scheme`是否为`https`、路径是否为`/metrics`，以及`basicAuth`和`tlsConfig`是否引用`kunpeng-perf-monitor-scrape` Secret。该Secret必须与ServiceMonitor同处`default`命名空间。
+
+3. 在集群内或已配置访问入口的环境中查询Prometheus target。
+
+    以下命令查询Prometheus自身的HTTP API。kube-prometheus默认配置下，`<prometheus-address>`填写Prometheus Service的`CLUSTER-IP`，`<port>`填写其web端口（默认9090）。Prometheus抓取插件指标时使用的HTTPS地址见返回结果中的`scrapeUrl`。
 
     ```bash
     curl -fsS 'http://<prometheus-address>:<port>/api/v1/targets?state=active' | \
@@ -391,7 +460,7 @@ DevKit Collector启动后会立即开始首次采集。TopDown和Memory在同一
 
     ```output
     {
-      "scrapeUrl": "http://<pod-ip>:9100/metrics",
+      "scrapeUrl": "https://<pod-ip>:9100/metrics",
       "health": "up",
       "lastError": "",
       "labels": {
@@ -533,7 +602,7 @@ topdown:
     根据当前部署模式，在源码根目录重新应用对应清单。
 
     ```bash
-    # NodePort独立模式
+    # 独立模式
     kubectl apply -f config/kunpeng-perf-monitor/k8s/deployment-devkit.yaml
 
     # Prometheus模式
@@ -620,15 +689,11 @@ kunpeng_node_devkit_topdown_bound_percent{
 
 #### （推荐）Grafana图形化查看指标<a name="devkit-collector-grafana"></a>
 
-本节适用于**已经部署kube-prometheus**，并**使用Prometheus模式部署DevKit Collector**的场景。NodePort独立模式只提供`/metrics`接口，不会自动将历史数据写入Prometheus，因此不能直接在Grafana中查看趋势图。
+本节适用于**已经部署kube-prometheus**，并**使用Prometheus模式部署DevKit Collector**的场景。独立模式只提供`/metrics`接口，不会自动将历史数据写入Prometheus，因此不能直接在Grafana中查看趋势图。
 
 **查看图形化指标**
 
-1. 使用浏览器访问Grafana。
-
-    ```text
-    http://<node-ip>:<grafana-node-port>/
-    ```
+1. 在浏览器中打开实际配置的Grafana访问地址。
 
 2. 登录Grafana。默认用户名密码为`admin/admin`，登录后会要求修改密码，建议修改为复杂密码。
 3. 查询相关指标。
@@ -644,7 +709,7 @@ kunpeng_node_devkit_topdown_bound_percent{
 
 ### 故障处理<a name="devkit-collector-troubleshooting"></a>
 
-1. 查看最近 10 分钟的DevKit Collector日志。
+1. 查看最近10分钟的DevKit Collector日志。
 
     ```bash
     kubectl -n default logs \
@@ -662,9 +727,13 @@ kunpeng_node_devkit_topdown_bound_percent{
     |现象|可能原因|处理方法|
     |--|--|--|
     |Pod启动失败并提示找不到镜像|镜像未导入containerd的k8s.io namespace，或节点仍使用旧镜像|执行ctr -n k8s.io images ls，重新导入镜像后删除失败Pod|
-    |NodePort无法访问|Pod或Service未就绪，节点端口被防火墙阻断|检查Pod、Service、EndpointSlice和节点网络|
+    |本机端口转发失败|Pod或Service未就绪，或缺少端口转发权限|检查Pod、Service、EndpointSlice和Kubernetes权限|
+    |Pod提示Secret不存在|未完成安全配置准备|按证书与认证配置准备步骤在default命名空间创建Secret|
+    |指标接口返回401|凭据缺失或密码不匹配|核对客户端密码与服务端bcrypt hash，建议保留认证|
+    |Prometheus报证书错误|CA、证书SAN或serverName不匹配|核对客户端CA和服务身份，建议保留证书校验|
+    |Prometheus抓取超时|ServiceMonitor、认证配置或可选网络策略不匹配|检查ServiceMonitor、Secret和实际启用的网络策略|
     |/metrics可访问但collection_success=0|DevKit Tuner CLI执行失败、超时或报告解析失败|查看collection_finish日志中的status和error|
-    |ConfigMap修改不生效|YAML包含未知字段、字段类型或取值错误，或者TopDown CPU和PID冲突|查看devkit_config_rejected，修正后重新提交完整配置|
+    |ConfigMap修改不生效|配置校验失败，或ServiceAccount/RBAC不可用|检查devkit_config_rejected和ConfigMap监听日志，保留DevKit的必要令牌权限|
     |删除ConfigMap后没有恢复system采集范围|删除事件会保留上一份有效配置|重新提交CPU和PID均为空的完整配置|
     |Prometheus中没有target|ServiceMonitor未被Prometheus选中|检查Prometheus的serviceMonitorSelector、namespace selector和Service labels|
     |Prometheus中up=1但业务采集失败|HTTP scrape正常，后台采集失败|查询两个采集器的collection_success和最近成功时间|
@@ -675,7 +744,7 @@ DevKit Tuner CLI或结果解析失败时，DevKit Collector会将本轮`collecti
 
 根据当前部署模式选择对应命令。
 
-1. NodePort独立模式执行以下命令。
+1. 独立模式执行以下命令。
 
     ```bash
     kubectl delete -f config/kunpeng-perf-monitor/k8s/deployment-devkit.yaml \
@@ -697,7 +766,39 @@ DevKit Tuner CLI或结果解析失败时，DevKit Collector会将本轮`collecti
       | grep kunpeng-perf-monitor || true
     ```
 
-    没有回显结果，说明本文创建的DevKit Collector资源已经删除。
+    没有回显结果，说明部署清单创建的DevKit Collector资源已经删除。
+
+4. 确认插件已卸载且证书、凭据不再使用后，删除集群中的Secret。
+
+    以下命令删除服务端证书、认证配置及Prometheus抓取凭据。独立模式未创建抓取凭据Secret时，`--ignore-not-found`会忽略该资源。
+
+    ```bash
+    kubectl -n default delete secret \
+      kunpeng-perf-monitor-tls kunpeng-perf-monitor-web-config \
+      kunpeng-perf-monitor-scrape --ignore-not-found
+    ```
+
+5. 在准备证书的master节点上使用原账号，删除本地证书和凭据文件。
+
+    以下命令删除证书、私钥、认证配置和密码文件。如果使用自定义目录，请填写对应路径；需要留存时，建议先完成备份。
+
+    ```bash
+    PERF_MONITOR_SECURITY_DIR="$HOME/.config/kunpeng-perf-monitor/security"
+    rm -f -- "$PERF_MONITOR_SECURITY_DIR/tls.crt" \
+      "$PERF_MONITOR_SECURITY_DIR/tls.key" \
+      "$PERF_MONITOR_SECURITY_DIR/ca.crt" \
+      "$PERF_MONITOR_SECURITY_DIR/htpasswd" \
+      "$PERF_MONITOR_SECURITY_DIR/password" \
+      "$PERF_MONITOR_SECURITY_DIR/username" \
+      "$PERF_MONITOR_SECURITY_DIR/web-config.yaml"
+    ```
+
+    文件清理完成后，删除空目录并清除当前终端中的目录变量。
+
+    ```bash
+    rmdir -- "$PERF_MONITOR_SECURITY_DIR"
+    unset PERF_MONITOR_SECURITY_DIR
+    ```
 
 ## 修订记录
 
