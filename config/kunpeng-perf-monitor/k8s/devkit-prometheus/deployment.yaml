@@ -68,6 +68,7 @@ spec:
         app.kubernetes.io/name: kunpeng-perf-monitor
         app.kubernetes.io/component: devkit-collector
     spec:
+      # ConfigMap Informer 需要 ServiceAccount 令牌，保留自动挂载和最小 RBAC。
       serviceAccountName: kunpeng-perf-monitor
       hostPID: true
       nodeSelector:
@@ -81,6 +82,7 @@ spec:
         - --collector.devkit-topdown
         - --collector.devkit-memory
         - --web.listen-address=:9100
+        - --web.config.file=/etc/kunpeng-perf-monitor/web/web-config.yaml
         env:
         - name: DEVKIT_BINARY_PATH
           value: /opt/devkit/devkit
@@ -109,6 +111,13 @@ spec:
           seccompProfile:
             type: RuntimeDefault
         volumeMounts:
+        # 使用目录挂载，使 Secret 更新可投射到容器内；不要改为 subPath。
+        - name: web-config
+          mountPath: /etc/kunpeng-perf-monitor/web
+          readOnly: true
+        - name: web-tls
+          mountPath: /etc/kunpeng-perf-monitor/tls
+          readOnly: true
         - name: cpu-devices
           mountPath: /sys/devices/system/cpu
           readOnly: true
@@ -116,6 +125,14 @@ spec:
           mountPath: /sys/bus/event_source/devices
           readOnly: true
       volumes:
+      # 部署前按用户指南创建真实认证配置和证书，缺失时不启动服务。
+      # 下方 secretName 仅引用资源名称，不包含凭据。
+      - name: web-config
+        secret:
+          secretName: kunpeng-perf-monitor-web-config  # pragma: allowlist secret
+      - name: web-tls
+        secret:
+          secretName: kunpeng-perf-monitor-tls  # pragma: allowlist secret
       - name: cpu-devices
         hostPath:
           path: /sys/devices/system/cpu
@@ -160,5 +177,21 @@ spec:
   endpoints:
   - port: metrics
     path: /metrics
+    scheme: https
+    # Secret 必须与 ServiceMonitor 同处 default 命名空间。
+    basicAuth:
+      username:
+        name: kunpeng-perf-monitor-scrape
+        key: username
+      password:
+        name: kunpeng-perf-monitor-scrape
+        key: password
+    tlsConfig:
+      ca:
+        secret:
+          name: kunpeng-perf-monitor-scrape
+          key: ca.crt
+      # Operator 按 Pod IP 抓取，使用证书中的服务名称验证身份。
+      serverName: kunpeng-perf-monitor-devkit.default.svc
     interval: 15s
     scrapeTimeout: 10s

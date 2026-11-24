@@ -12,12 +12,15 @@ spec:
       labels:
         app: kunpeng-perf-monitor
     spec:
+      # 基础采集器不访问 Kubernetes API，无需挂载 ServiceAccount 令牌。
+      automountServiceAccountToken: false
       containers:
       - name: kunpeng-perf-monitor
         image: kunpeng-perf-monitor:1.0
         imagePullPolicy: IfNotPresent
         args:
-        - "--web.listen-address=:9100"  # 监听所有接口，而非仅127.0.0.1
+        - "--web.listen-address=:9100"  # 保留 Pod IP 抓取，由认证限制访问
+        - "--web.config.file=/etc/kunpeng-perf-monitor/web/web-config.yaml"
         # - "--no-collector.pmu"  # 禁用PMU采集器
         # - "--no-collector.psi"  # 禁用PSI采集器
         # - "--no-collector.mpam"  # 禁用MPAM采集器
@@ -38,6 +41,13 @@ spec:
           seccompProfile:
             type: RuntimeDefault
         volumeMounts:
+        # 使用目录挂载，使 Secret 更新可投射到容器内；不要改为 subPath。
+        - name: web-config
+          mountPath: /etc/kunpeng-perf-monitor/web
+          readOnly: true
+        - name: web-tls
+          mountPath: /etc/kunpeng-perf-monitor/tls
+          readOnly: true
         - name: resctrl
           mountPath: /sys/fs/resctrl
           mountPropagation: HostToContainer
@@ -53,6 +63,14 @@ spec:
           mountPath: /sys/bus/event_source/devices
           readOnly: true
       volumes:
+      # 部署前按用户指南创建真实认证配置和证书，缺失时不启动服务。
+      # 下方 secretName 仅引用资源名称，不包含凭据。
+      - name: web-config
+        secret:
+          secretName: kunpeng-perf-monitor-web-config  # pragma: allowlist secret
+      - name: web-tls
+        secret:
+          secretName: kunpeng-perf-monitor-tls  # pragma: allowlist secret
       - name: resctrl                      # 挂载resctrl文件系统，用于MPAM采集器
         hostPath:
           path: /sys/fs/resctrl

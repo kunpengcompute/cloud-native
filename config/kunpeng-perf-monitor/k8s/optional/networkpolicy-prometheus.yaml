@@ -1,0 +1,27 @@
+# 可选安全策略：仅适用于 DevKit Prometheus 模式。
+#
+# 应用前确认 CNI 实际支持并执行 NetworkPolicy，并核对 Prometheus 的命名空间和标签。
+# 独立模式不要应用此文件，否则普通端口访问会被限制为 Prometheus 来源。
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: kunpeng-perf-monitor-devkit-scrape
+  namespace: default
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: kunpeng-perf-monitor
+      app.kubernetes.io/component: devkit-collector
+  policyTypes:
+  - Ingress
+  ingress:
+  - from:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: monitoring
+      podSelector:
+        matchLabels:
+          app.kubernetes.io/name: prometheus
+    ports:
+    - protocol: TCP
+      port: 9100

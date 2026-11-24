@@ -1,8 +1,8 @@
 # kunpeng-perf-monitor DevKit 独立部署清单
 #
 # 该清单仅启用 devkit-topdown 和 devkit-memory，不创建
-# ServiceMonitor 或 Prometheus scrape annotation。部署后可在节点上访问：
-#   curl http://<node-ip>:30010/metrics
+# ServiceMonitor 或 Prometheus scrape annotation。使用 ClusterIP，
+# 按用户指南准备 Secret 后，通过本机 port-forward 进行 HTTPS 验证。
 #
 # 本清单与 devkit-prometheus/deployment.yaml 互斥，切换前应先删除
 # 当前清单，避免同时运行两组 DevKit CLI 采集。
@@ -69,6 +69,7 @@ spec:
         app.kubernetes.io/name: kunpeng-perf-monitor
         app.kubernetes.io/component: devkit-collector
     spec:
+      # ConfigMap Informer 需要 ServiceAccount 令牌，保留自动挂载和最小 RBAC。
       serviceAccountName: kunpeng-perf-monitor
       hostPID: true
       nodeSelector:
@@ -82,6 +83,7 @@ spec:
         - --collector.devkit-topdown
         - --collector.devkit-memory
         - --web.listen-address=:9100
+        - --web.config.file=/etc/kunpeng-perf-monitor/web/web-config.yaml
         env:
         - name: DEVKIT_BINARY_PATH
           value: /opt/devkit/devkit
@@ -110,6 +112,13 @@ spec:
           seccompProfile:
             type: RuntimeDefault
         volumeMounts:
+        # 使用目录挂载，使 Secret 更新可投射到容器内；不要改为 subPath。
+        - name: web-config
+          mountPath: /etc/kunpeng-perf-monitor/web
+          readOnly: true
+        - name: web-tls
+          mountPath: /etc/kunpeng-perf-monitor/tls
+          readOnly: true
         - name: cpu-devices
           mountPath: /sys/devices/system/cpu
           readOnly: true
@@ -117,6 +126,14 @@ spec:
           mountPath: /sys/bus/event_source/devices
           readOnly: true
       volumes:
+      # 部署前按用户指南创建真实认证配置和证书，缺失时不启动服务。
+      # 下方 secretName 仅引用资源名称，不包含凭据。
+      - name: web-config
+        secret:
+          secretName: kunpeng-perf-monitor-web-config  # pragma: allowlist secret
+      - name: web-tls
+        secret:
+          secretName: kunpeng-perf-monitor-tls  # pragma: allowlist secret
       - name: cpu-devices
         hostPath:
           path: /sys/devices/system/cpu
@@ -135,7 +152,7 @@ metadata:
     app.kubernetes.io/name: kunpeng-perf-monitor
     app.kubernetes.io/component: devkit-collector
 spec:
-  type: NodePort
+  type: ClusterIP
   selector:
     app.kubernetes.io/name: kunpeng-perf-monitor
     app.kubernetes.io/component: devkit-collector
@@ -143,4 +160,3 @@ spec:
   - name: metrics
     port: 9100
     targetPort: 9100
-    nodePort: 30010
