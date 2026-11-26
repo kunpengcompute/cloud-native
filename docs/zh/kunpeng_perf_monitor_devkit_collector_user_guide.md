@@ -55,7 +55,7 @@ DevKit Collector是kunpeng-perf-monitor中基于[Kunpeng DevKit Tuner CLI](https
 |软件|版本或要求|获取方式|备注|
 |--|--|--|--|
 |操作系统|openEuler 24.03 LTS SP3|[openEuler 24.03 LTS SP3下载页面](https://www.openeuler.org/zh/download/archive/detail/?version=openEuler%2024.03%20LTS%20SP3)||
-|Kubernetes|1.28.14|可参考[sealos部署k8s集群](https://sealos.run/docs/advanced/k8s/getting-started)进行快速部署。|DevKit Collector运行环境|
+|Kubernetes|1.28.14|可参考[sealos部署k8s集群](https://sealos.cn/docs/advanced/k8s/getting-started)进行快速部署。|DevKit Collector运行环境|
 |containerd|1.7.13|使用sealos安装k8s v1.28.14时一同安装|Kubernetes容器运行时|
 |Go|推荐1.25.0|[Go官方下载页面](https://go.dev/dl/)|若官方链接下载速度太慢可替换为其他可信的国内下载源|
 |Docker|18.09.0|yum安装|用于构建kunpeng-perf-monitor镜像|
