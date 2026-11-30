@@ -246,6 +246,8 @@ command -v kubectl openssl htpasswd
 
 5. 仅Prometheus模式需要创建抓取凭据Secret，**独立模式跳过此步**。
 
+    从独立模式切换到Prometheus模式前，必须补做此步，无需重新生成证书和密码。
+
     `kunpeng-perf-monitor-scrape`保存用户名、密码和CA证书，供Prometheus验证插件证书并通过认证。本文的ServiceMonitor引用该Secret，Prometheus Operator据此生成抓取配置，无需向Prometheus提供插件的私钥。该Secret必须与ServiceMonitor同处`default`命名空间。
 
     ```bash
@@ -342,7 +344,15 @@ command -v kubectl openssl htpasswd
 
     应能查询到`ServiceMonitor`资源以及`prometheus-k8s`和`grafana`两个Service，此时才可进行Devkit Collector的部署。
 
-2. 删除独立模式并等待旧Pod删除完成。
+2. 确认Prometheus抓取凭据Secret已创建。
+
+    从独立模式切换时，先完成[准备证书与认证配置](#devkit-collector-security-preparation)第5步，再执行以下命令检查。该Secret应包含`username`、`password`和`ca.crt`三个数据项。
+
+    ```bash
+    kubectl -n default get secret kunpeng-perf-monitor-scrape
+    ```
+
+3. 删除独立模式并等待旧Pod删除完成。
 
     ```bash
     kubectl delete -f config/kunpeng-perf-monitor/k8s/deployment-devkit.yaml \
@@ -353,7 +363,7 @@ command -v kubectl openssl htpasswd
 
     如果此前未部署独立模式，第二条命令可能提示没有匹配资源，可以继续下一步。
 
-3. 部署Prometheus模式的Devkit Collector。
+4. 部署Prometheus模式的Devkit Collector。
 
     ```bash
     kubectl apply -f config/kunpeng-perf-monitor/k8s/devkit-prometheus/deployment.yaml
@@ -361,7 +371,7 @@ command -v kubectl openssl htpasswd
       daemonset/kunpeng-perf-monitor-devkit --timeout=5m
     ```
 
-4. 检查插件的Service。
+5. 检查插件的Service。
 
     ```bash
     kubectl -n default get service kunpeng-perf-monitor-devkit
@@ -369,7 +379,7 @@ command -v kubectl openssl htpasswd
 
     该Service位于`default`命名空间，类型应为`ClusterIP`，端口应包含`9100/TCP`。
 
-5. 检查插件的ServiceMonitor。
+6. 检查插件的ServiceMonitor。
 
     ```bash
     kubectl -n default get servicemonitor kunpeng-perf-monitor-devkit -o yaml
@@ -735,7 +745,7 @@ kunpeng_node_devkit_topdown_bound_percent{
     |/metrics可访问但collection_success=0|DevKit Tuner CLI执行失败、超时或报告解析失败|查看collection_finish日志中的status和error|
     |ConfigMap修改不生效|配置校验失败，或ServiceAccount/RBAC不可用|检查devkit_config_rejected和ConfigMap监听日志，保留DevKit的必要令牌权限|
     |删除ConfigMap后没有恢复system采集范围|删除事件会保留上一份有效配置|重新提交CPU和PID均为空的完整配置|
-    |Prometheus中没有target|ServiceMonitor未被Prometheus选中|检查Prometheus的serviceMonitorSelector、namespace selector和Service labels|
+    |Prometheus中没有target|ServiceMonitor未被Prometheus选中，或抓取凭据Secret缺失|检查Prometheus的serviceMonitorSelector、namespace selector、Service labels，以及default命名空间中的kunpeng-perf-monitor-scrape Secret|
     |Prometheus中up=1但业务采集失败|HTTP scrape正常，后台采集失败|查询两个采集器的collection_success和最近成功时间|
 
 DevKit Tuner CLI或结果解析失败时，DevKit Collector会将本轮`collection_success`设置为`0`，并停止发布本轮业务指标，避免把旧数据误认为当前数据。最近一次成功采集时间会保留；问题修复后，下一轮成功采集会重新发布业务指标。

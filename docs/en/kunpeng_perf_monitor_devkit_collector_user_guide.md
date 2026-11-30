@@ -243,6 +243,8 @@ command -v kubectl openssl htpasswd
 
 5. Create the scrape credential Secret only for Prometheus mode. **Skip this step in standalone mode.**
 
+    Before switching from standalone mode to Prometheus mode, you must complete this step. The certificates and password do not need to be regenerated.
+
     `kunpeng-perf-monitor-scrape` stores the username, password, and CA certificate for Prometheus to verify the plugin certificate and authenticate. The ServiceMonitor in this guide references this Secret, and Prometheus Operator generates the scrape configuration accordingly. Prometheus does not need the plugin's private key. This Secret must be in the same `default` namespace as the ServiceMonitor.
 
     ```bash
@@ -339,7 +341,15 @@ If **the cluster has completed Prometheus deployment according to the [kube-prom
 
     The `ServiceMonitor` resource and the `prometheus-k8s` and `grafana` services should be queryable. Only then can the DevKit Collector be deployed.
 
-2. Delete the deployment based on standalone mode and wait for the old Pods to be deleted.
+2. Confirm that the Prometheus scrape credential Secret has been created.
+
+    When switching from standalone mode, complete step 5 of [Certificate and Authentication Preparation](#devkit-collector-security-preparation), then run the following command to check the Secret. It should contain three data entries: `username`, `password`, and `ca.crt`.
+
+    ```bash
+    kubectl -n default get secret kunpeng-perf-monitor-scrape
+    ```
+
+3. Delete the deployment based on standalone mode and wait for the old Pods to be deleted.
 
     ```bash
     kubectl delete -f config/kunpeng-perf-monitor/k8s/deployment-devkit.yaml \
@@ -350,7 +360,7 @@ If **the cluster has completed Prometheus deployment according to the [kube-prom
 
     If the standalone mode was not used for deployment, the second command may report that no matching resources were found. You can proceed to the next step.
 
-3. Deploy the DevKit Collector in Prometheus mode.
+4. Deploy the DevKit Collector in Prometheus mode.
 
     ```bash
     kubectl apply -f config/kunpeng-perf-monitor/k8s/devkit-prometheus/deployment.yaml
@@ -358,7 +368,7 @@ If **the cluster has completed Prometheus deployment according to the [kube-prom
       daemonset/kunpeng-perf-monitor-devkit --timeout=5m
     ```
 
-4. Check the plugin service.
+5. Check the plugin service.
 
     ```bash
     kubectl -n default get service kunpeng-perf-monitor-devkit
@@ -366,7 +376,7 @@ If **the cluster has completed Prometheus deployment according to the [kube-prom
 
     This service is in the `default` namespace. Its type should be `ClusterIP`, and its ports should include `9100/TCP`.
 
-5. Check the plugin ServiceMonitor.
+6. Check the plugin ServiceMonitor.
 
     ```bash
     kubectl -n default get servicemonitor kunpeng-perf-monitor-devkit -o yaml
@@ -730,7 +740,7 @@ This section applies to scenarios where **kube-prometheus has been deployed** an
     |`/metrics` is accessible but `collection_success` is `0`.|The DevKit Tuner CLI fails to execute commands or times out, or the report parsing fails.|Check the status and error in the `collection_finish` log.|
     |ConfigMap changes do not take effect.|Configuration validation fails, or ServiceAccount/RBAC is unavailable.|Check `devkit_config_rejected` and ConfigMap watcher logs; retain the necessary DevKit token permissions.|
     |The system collection scope is not restored after the ConfigMap is deleted.|Deleting the ConfigMap retains the last valid configuration.|Resubmit a complete configuration with both CPU cores and PIDs being empty.|
-    |There is no target in Prometheus.|The ServiceMonitor is not selected by Prometheus.|Check the serviceMonitorSelector, namespace selector, and service labels of Prometheus.|
+    |There is no target in Prometheus.|The ServiceMonitor is not selected by Prometheus, or the scrape credential Secret is missing.|Check the serviceMonitorSelector, namespace selector, and service labels of Prometheus, and the kunpeng-perf-monitor-scrape Secret in the default namespace.|
     |`up` is `1` in Prometheus but service collection fails.|The HTTP scrape is normal, but the background collection fails.|Query `collection_success` and the last successful collection time of the two collectors.|
 
 When the DevKit Tuner CLI execution or result parsing fails, the DevKit Collector sets the current round's `collection_success` to `0` and stops publishing the current round's service metrics to avoid mistaking old data for current data. The last successful collection time is retained; after the issue is fixed, the next successful collection republishes the service metrics.
