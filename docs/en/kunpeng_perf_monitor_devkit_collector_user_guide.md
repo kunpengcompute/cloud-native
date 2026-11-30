@@ -180,7 +180,7 @@ command -v kubectl openssl htpasswd
       -keyout "$PERF_MONITOR_SECURITY_DIR/tls.key" \
       -out "$PERF_MONITOR_SECURITY_DIR/tls.crt" \
       -subj '/CN=kunpeng-perf-monitor-devkit.default.svc' \
-      -addext 'subjectAltName=DNS:kunpeng-perf-monitor.default.svc,DNS:kunpeng-perf-monitor-devkit.default.svc' \
+      -addext 'subjectAltName=DNS:kunpeng-perf-monitor-devkit.default.svc' \
       -addext 'extendedKeyUsage=serverAuth'
     cp "$PERF_MONITOR_SECURITY_DIR/tls.crt" "$PERF_MONITOR_SECURITY_DIR/ca.crt"
     ```
