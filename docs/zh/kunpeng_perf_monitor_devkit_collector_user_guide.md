@@ -20,7 +20,7 @@ DevKit Collector是kunpeng-perf-monitor中基于[Kunpeng DevKit Tuner CLI](https
 本文提供以下两种部署模式。
 
 - 独立模式：用于首次部署和快速验证。部署清单创建ClusterIP Service并为插件启用HTTPS和Basic Auth，可使用端口转发查看当前指标。该模式不依赖kube-prometheus，不保存历史数据，也不能在Grafana中查看指标趋势。
-- Prometheus模式：用于持续采集、存储和可视化指标。该模式要求集群已经部署kube-prometheus，并通过ServiceMonitor将DevKit Collector接入Prometheus；接入接入Prometheus后可使用Grafana进行指标可视化（kube-prometheus完整部署时会包含Grafana的部署，不需要单独操作）。
+- Prometheus模式：用于持续采集、存储和可视化指标。该模式要求集群已经部署kube-prometheus，并通过ServiceMonitor将DevKit Collector接入Prometheus；接入Prometheus后可使用Grafana进行指标可视化（kube-prometheus完整部署时会包含Grafana的部署，不需要单独操作）。
 
 首次使用时建议先部署独立模式，确认DevKit Collector可以正常采集指标后，再根据需要切换到Prometheus模式。
 
