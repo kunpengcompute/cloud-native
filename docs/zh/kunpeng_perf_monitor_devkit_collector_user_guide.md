@@ -198,28 +198,37 @@ command -v kubectl openssl htpasswd
     read -r -s -p 'Prometheus scrape password: ' PERF_MONITOR_PASSWORD
     ```
 
-    完成密码输入后，再执行以下命令，通过`htpasswd`生成服务端使用的bcrypt哈希，并将Prometheus抓取时使用的原始密码和用户名分别保存在`password`和`username`文件中。
+    完成密码输入后，再执行以下命令，检查密码是否为空，通过`htpasswd`生成服务端使用的bcrypt哈希，并将Prometheus抓取时使用的原始密码和用户名分别保存在`password`和`username`文件中。如果提示密码为空，必须重新执行上一条输入命令及本代码块，完成后再继续。
 
     ```bash
     printf '\n'
-    printf '%s\n' "$PERF_MONITOR_PASSWORD" | \
-      htpasswd -niBC 10 prometheus > "$PERF_MONITOR_SECURITY_DIR/htpasswd"
-    printf '%s' "$PERF_MONITOR_PASSWORD" > "$PERF_MONITOR_SECURITY_DIR/password"
-    printf '%s' prometheus > "$PERF_MONITOR_SECURITY_DIR/username"
+    unset PERF_MONITOR_BCRYPT
+    if [ -z "${PERF_MONITOR_PASSWORD:-}" ]; then
+      printf 'Password must not be empty. Re-run the password input command.\n' >&2
+    else
+      printf '%s\n' "$PERF_MONITOR_PASSWORD" | \
+        htpasswd -niBC 10 prometheus > "$PERF_MONITOR_SECURITY_DIR/htpasswd"
+      PERF_MONITOR_BCRYPT="$(cut -d: -f2 "$PERF_MONITOR_SECURITY_DIR/htpasswd")"
+      printf '%s' "$PERF_MONITOR_PASSWORD" > "$PERF_MONITOR_SECURITY_DIR/password"
+      printf '%s' prometheus > "$PERF_MONITOR_SECURITY_DIR/username"
+    fi
     unset PERF_MONITOR_PASSWORD
     ```
 
     再生成`web-config.yaml`，指定证书路径和认证用户。部署清单通过`--web.config.file`配置插件读取该文件。
 
     ```bash
-    PERF_MONITOR_BCRYPT="$(cut -d: -f2 "$PERF_MONITOR_SECURITY_DIR/htpasswd")"
-    cat > "$PERF_MONITOR_SECURITY_DIR/web-config.yaml" <<EOF_CONFIG
+    if [ -n "${PERF_MONITOR_BCRYPT:-}" ]; then
+      cat > "$PERF_MONITOR_SECURITY_DIR/web-config.yaml" <<EOF_CONFIG
     tls_server_config:
       cert_file: /etc/kunpeng-perf-monitor/tls/tls.crt
       key_file: /etc/kunpeng-perf-monitor/tls/tls.key
     basic_auth_users:
       prometheus: "$PERF_MONITOR_BCRYPT"
     EOF_CONFIG
+    else
+      printf 'Credentials are not ready. Repeat the password preparation steps.\n' >&2
+    fi
     unset PERF_MONITOR_BCRYPT
     ```
 
