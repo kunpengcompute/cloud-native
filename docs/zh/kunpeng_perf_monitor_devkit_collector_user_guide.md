@@ -198,21 +198,26 @@ command -v kubectl openssl htpasswd
     read -r -s -p 'Prometheus scrape password: ' PERF_MONITOR_PASSWORD
     ```
 
-    完成密码输入后，再执行以下命令，检查密码是否为空，通过`htpasswd`生成服务端使用的bcrypt哈希，并将Prometheus抓取时使用的原始密码和用户名分别保存在`password`和`username`文件中。如果提示密码为空，必须重新执行上一条输入命令及本代码块，完成后再继续。
+    完成密码输入后，再执行以下命令，检查密码是否为空以及`htpasswd`是否成功生成完整格式的bcrypt哈希，校验通过后才写入凭据文件。如果提示密码为空或生成失败，必须检查依赖与输入，重新执行上一条输入命令及本代码块，完成后再继续。
 
     ```bash
     printf '\n'
     unset PERF_MONITOR_BCRYPT
     if [ -z "${PERF_MONITOR_PASSWORD:-}" ]; then
       printf 'Password must not be empty. Re-run the password input command.\n' >&2
+    elif PERF_MONITOR_HTPASSWD="$(printf '%s\n' "$PERF_MONITOR_PASSWORD" | htpasswd -niBC 10 prometheus)" &&
+         [[ "$PERF_MONITOR_HTPASSWD" =~ ^prometheus:\$2[aby]\$[0-9]{2}\$[./A-Za-z0-9]{53}$ ]]; then
+      if printf '%s\n' "$PERF_MONITOR_HTPASSWD" > "$PERF_MONITOR_SECURITY_DIR/htpasswd" &&
+         printf '%s' "$PERF_MONITOR_PASSWORD" > "$PERF_MONITOR_SECURITY_DIR/password" &&
+         printf '%s' prometheus > "$PERF_MONITOR_SECURITY_DIR/username"; then
+        PERF_MONITOR_BCRYPT="${PERF_MONITOR_HTPASSWD#prometheus:}"
+      else
+        printf 'Credential files could not be written. Check the security directory.\n' >&2
+      fi
     else
-      printf '%s\n' "$PERF_MONITOR_PASSWORD" | \
-        htpasswd -niBC 10 prometheus > "$PERF_MONITOR_SECURITY_DIR/htpasswd"
-      PERF_MONITOR_BCRYPT="$(cut -d: -f2 "$PERF_MONITOR_SECURITY_DIR/htpasswd")"
-      printf '%s' "$PERF_MONITOR_PASSWORD" > "$PERF_MONITOR_SECURITY_DIR/password"
-      printf '%s' prometheus > "$PERF_MONITOR_SECURITY_DIR/username"
+      printf 'htpasswd generation failed. Check the password and httpd-tools installation.\n' >&2
     fi
-    unset PERF_MONITOR_PASSWORD
+    unset PERF_MONITOR_PASSWORD PERF_MONITOR_HTPASSWD
     ```
 
     再生成`web-config.yaml`，指定证书路径和认证用户。部署清单通过`--web.config.file`配置插件读取该文件。

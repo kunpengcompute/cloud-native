@@ -195,21 +195,26 @@ command -v kubectl openssl htpasswd
     read -r -s -p 'Prometheus scrape password: ' PERF_MONITOR_PASSWORD
     ```
 
-    After entering the password, run the following commands to check that it is not empty, generate the bcrypt hash for the server with `htpasswd`, and store the original password and username for Prometheus scraping in the `password` and `username` files, respectively. If the password is reported as empty, you must rerun the preceding input command and this code block before continuing.
+    After entering the password, run the following commands to check that it is not empty and that `htpasswd` successfully generates a bcrypt hash with the complete expected format. Credential files are written only after these checks pass. If the password is empty or generation fails, you must check the dependencies and input, then rerun the preceding input command and this code block before continuing.
 
     ```bash
     printf '\n'
     unset PERF_MONITOR_BCRYPT
     if [ -z "${PERF_MONITOR_PASSWORD:-}" ]; then
       printf 'Password must not be empty. Re-run the password input command.\n' >&2
+    elif PERF_MONITOR_HTPASSWD="$(printf '%s\n' "$PERF_MONITOR_PASSWORD" | htpasswd -niBC 10 prometheus)" &&
+         [[ "$PERF_MONITOR_HTPASSWD" =~ ^prometheus:\$2[aby]\$[0-9]{2}\$[./A-Za-z0-9]{53}$ ]]; then
+      if printf '%s\n' "$PERF_MONITOR_HTPASSWD" > "$PERF_MONITOR_SECURITY_DIR/htpasswd" &&
+         printf '%s' "$PERF_MONITOR_PASSWORD" > "$PERF_MONITOR_SECURITY_DIR/password" &&
+         printf '%s' prometheus > "$PERF_MONITOR_SECURITY_DIR/username"; then
+        PERF_MONITOR_BCRYPT="${PERF_MONITOR_HTPASSWD#prometheus:}"
+      else
+        printf 'Credential files could not be written. Check the security directory.\n' >&2
+      fi
     else
-      printf '%s\n' "$PERF_MONITOR_PASSWORD" | \
-        htpasswd -niBC 10 prometheus > "$PERF_MONITOR_SECURITY_DIR/htpasswd"
-      PERF_MONITOR_BCRYPT="$(cut -d: -f2 "$PERF_MONITOR_SECURITY_DIR/htpasswd")"
-      printf '%s' "$PERF_MONITOR_PASSWORD" > "$PERF_MONITOR_SECURITY_DIR/password"
-      printf '%s' prometheus > "$PERF_MONITOR_SECURITY_DIR/username"
+      printf 'htpasswd generation failed. Check the password and httpd-tools installation.\n' >&2
     fi
-    unset PERF_MONITOR_PASSWORD
+    unset PERF_MONITOR_PASSWORD PERF_MONITOR_HTPASSWD
     ```
 
     Next, generate `web-config.yaml` to specify certificate paths and the authentication user. The deployment manifest configures the plugin to read this file through `--web.config.file`.
