@@ -19,13 +19,13 @@ By deploying the DevKit Collector, users can continuously observe node performan
 
 This document provides the following two deployment modes:
 
-- NodePort standalone mode: used for first-time deployment and quick verification. You can view the current metrics through the node IP and port `30010`. This mode does not depend on kube-prometheus, does not save historical data, and does not allow you to view metric trends in Grafana.
-- Prometheus mode: used for continuous collection, storage, and visualization of metrics. This mode requires that kube-prometheus be deployed in the cluster and the DevKit Collector be connected to Prometheus through ServiceMonitor. This document uses Grafana for metric visualization. Therefore, Grafana must also be available (a complete kube-prometheus deployment includes Grafana, and thus no separate operation is required).
+- Standalone mode: used for first-time deployment and quick verification. The manifest creates a ClusterIP service and enables HTTPS and Basic Auth for the plugin. Current metrics can be viewed through port forwarding. This mode does not depend on kube-prometheus, does not save historical data, and does not allow you to view metric trends in Grafana.
+- Prometheus mode: used for continuous collection, storage, and visualization of metrics. This mode requires that kube-prometheus be deployed in the cluster and the DevKit Collector be connected to Prometheus through ServiceMonitor. Once connected to Prometheus, metrics can be visualized in Grafana (a complete kube-prometheus deployment includes Grafana, and thus no separate operation is required).
 
-For first-time deployment, you are advised to use the NodePort standalone mode. Confirm that the DevKit Collector can collect metrics normally, and then switch to the Prometheus mode as needed.
+For first-time deployment, you are advised to use the standalone mode. Confirm that the DevKit Collector can collect metrics normally, and then switch to the Prometheus mode as needed.
 
 > **NOTE:**
-> The NodePort standalone mode and Prometheus mode use Kubernetes resources with the same names. The two modes cannot be used for deployment at the same time. Uninstall the current-mode deployment before switching to the other mode.
+> The standalone mode and Prometheus mode use Kubernetes resources with the same names. The two modes cannot be used for deployment at the same time. Uninstall the current-mode deployment before switching to the other mode.
 
 ## Environment Requirements<a name="devkit-collector-environment-requirements"></a>
 
@@ -53,7 +53,7 @@ The versions in [**Table 3**](#devkit-collector-verified-software-versions) have
 |Software|Version or Requirement|How to Obtain|Remarks|
 |--|--|--|--|
 |OS|openEuler 24.03 LTS SP3|[Link](https://www.openeuler.org/en/download/archive/detail/?version=openEuler%2024.03%20LTS%20SP3)||
-|Kubernetes|1.28.14|See the [Sealos-based Kubernetes cluster deployment](https://sealos.run/en/docs/advanced/k8s/getting-started) for quick deployment.|DevKit Collector runtime environment|
+|Kubernetes|1.28.14|See the [Sealos-based Kubernetes cluster deployment](https://sealos.cn/docs/advanced/k8s/getting-started) for quick deployment.|DevKit Collector runtime environment|
 |containerd|1.7.13|Installed together with Sealos-based Kubernetes v1.28.14 installation.|Kubernetes container runtime|
 |Go|1.25.0 recommended|[Link](https://go.dev/dl/)|If the official link download speed is too slow, you can switch to another trusted download source.|
 |Docker|18.09.0|Install it using Yum.|Used to build the kunpeng-perf-monitor image|
@@ -67,23 +67,9 @@ Before deployment, run the following command to check the Kubernetes nodes.
 kubectl get nodes -L kubernetes.io/arch -o wide
 ```
 
-The target node should be in the `Ready` state, and `kubernetes.io/arch` should be `arm64`. The current user should also have the permission to create resources such as DaemonSet, Service, ConfigMap, ServiceAccount, Role, and RoleBinding.
+The target node should be in the `Ready` state, and `kubernetes.io/arch` should be `arm64`.
 
-## Port Exposure Description
-
-DevKit Collector exposes Prometheus metrics over HTTP. Authentication and TLS are not enabled by default. In production environments, restrict the source addresses allowed for access through Kubernetes NetworkPolicy, firewalls, or security groups.
-
-In NodePort standalone mode, to facilitate obtaining metrics on a physical machine, the corresponding deployment file configures `nodePort` as `30010`. In actual usage, if this requirement is not needed, you can delete the related NodePort configuration so that the related ports are not exposed on the physical machine.
-
-In Prometheus mode, Prometheus discovers targets based on ServiceMonitor and directly scrapes port `9100` of the DevKit Collector Pod. The DevKit Collector program itself does not expose the related port outside the cluster.
-
-|Source Device|Source IP Address|Source Port|Destination Device|Destination IP Address|Destination Port<br>(Listening)|Protocol|Port Description|Whether the Listening Port Can Be Changed|Authentication Method|Encryption Method|Plane|Version|Special Scenario|Remarks|
-|--|--|--|--|--|--|--|--|--|--|--|--|--|--|--|
-|Kubernetes node|DevKit Collector Pod IP address|9100|Kubernetes node (DevKit Collector NodePort)|Kubernetes node IP address|30010|TCP|Accesses the `/metrics` interface of the DevKit Collector to verify the current collection result.|Yes. Modify the `nodePort` of `Service` in `deployment-devkit.yaml` and adjust the access address.|None|None, HTTP plaintext|O&M management plane|kunpeng-perf-monitor 1.0|NodePort standalone mode only|`Service` enables port forwarding from `30010` to `9100` (Collector Pod). It is recommended for opening the `30010` port only to the O&M network segment.|
-
-> **NOTE:**
->
-> `30010` is an example NodePort. When modifying it, avoid ports already occupied within the cluster NodePort range, and adjust the firewall or security group rules accordingly.
+The current user should also have the permission to create resources such as DaemonSet, Service, ConfigMap, Secret, ServiceAccount, Role, and RoleBinding.
 
 ## Image Compilation<a name="devkit-collector-build"></a>
 
@@ -157,9 +143,137 @@ Go 1.25 is recommended, and the Docker daemon should be in an available state.
 > **NOTICE:**
 > The deployment manifest uses `imagePullPolicy: IfNotPresent` to avoid repeated image pulling. If the `kunpeng-perf-monitor:1.0` image already exists in the environment before import, delete the old image on the node or confirm that the image content has been updated after the import.
 
+## Certificate and Authentication Preparation<a name="devkit-collector-security-preparation"></a>
+
+kunpeng-perf-monitor provides metrics at `/metrics` by default. It supports configuring the listening address and port through `--web.listen-address` and loading HTTPS and Basic Auth configuration through `--web.config.file`.
+
+Before using either deployment manifest in this guide, prepare HTTPS certificates and Basic Auth configuration. Prepare the files and create the Secrets once on the master node. Kubernetes mounts the Secrets into the plugin Pods on each node, so certificates do not need to be created separately on every node.
+
+Follow these preparation steps in order in the same Bash terminal on the master node. The required tools are `kubectl`, `openssl`, and `htpasswd`. If `openssl` or `htpasswd` is missing, run the following command with root privileges on openEuler to download and install `openssl` and `httpd-tools`, which provides `htpasswd`.
+
+```bash
+yum install -y openssl httpd-tools
+```
+
+Check that the required commands are available. The output should show their paths.
+
+```bash
+command -v kubectl openssl htpasswd
+```
+
+1. Prepare the certificate files.
+
+    First, create the storage directory for certificates and credentials. This example uses the current account's fixed directory, `$HOME/.config/kunpeng-perf-monitor/security`, with `umask 077` and `chmod 700` restricting access by other accounts.
+
+    ```bash
+    umask 077
+    PERF_MONITOR_SECURITY_DIR="$HOME/.config/kunpeng-perf-monitor/security"
+    mkdir -p "$PERF_MONITOR_SECURITY_DIR"
+    chmod 700 "$PERF_MONITOR_SECURITY_DIR"
+    printf 'Security files: %s\n' "$PERF_MONITOR_SECURITY_DIR"
+    ```
+
+    Next, generate a self-signed certificate valid for 365 days for verification, and copy it to `ca.crt` for client verification. If valid `tls.crt`, `tls.key`, and `ca.crt` files matching the service name are available, you can reuse them and skip the following commands. It is recommended that you use a certificate issued by a trusted CA in production.
+
+    ```bash
+    openssl req -x509 -newkey rsa:3072 -sha256 -nodes -days 365 \
+      -keyout "$PERF_MONITOR_SECURITY_DIR/tls.key" \
+      -out "$PERF_MONITOR_SECURITY_DIR/tls.crt" \
+      -subj '/CN=kunpeng-perf-monitor-devkit.default.svc' \
+      -addext 'subjectAltName=DNS:kunpeng-perf-monitor-devkit.default.svc' \
+      -addext 'extendedKeyUsage=serverAuth'
+    cp "$PERF_MONITOR_SECURITY_DIR/tls.crt" "$PERF_MONITOR_SECURITY_DIR/ca.crt"
+    ```
+
+    `tls.crt` is the server certificate, `tls.key` is the private key, and clients use `ca.crt` to verify the certificate. The certificate includes the service name `kunpeng-perf-monitor-devkit.default.svc`, matching the access address and ServiceMonitor configuration used below.
+
+2. Set the authentication password and generate the server configuration.
+
+    First, run the following command separately, enter the password when prompted, and press Enter. Password characters are not displayed. It is recommended that you use a strong password and keep it securely.
+
+    ```bash
+    read -r -s -p 'Prometheus scrape password: ' PERF_MONITOR_PASSWORD
+    ```
+
+    After entering the password, run the following commands to check that it is not empty and that `htpasswd` successfully generates a bcrypt hash with the complete expected format. Credential files are written only after these checks pass. If the password is empty or generation fails, you must check the dependencies and input, then rerun the preceding input command and this code block before continuing.
+
+    ```bash
+    printf '\n'
+    unset PERF_MONITOR_BCRYPT
+    if [ -z "${PERF_MONITOR_PASSWORD:-}" ]; then
+      printf 'Password must not be empty. Re-run the password input command.\n' >&2
+    elif PERF_MONITOR_HTPASSWD="$(printf '%s\n' "$PERF_MONITOR_PASSWORD" | htpasswd -niBC 10 prometheus)" &&
+         [[ "$PERF_MONITOR_HTPASSWD" =~ ^prometheus:\$2[aby]\$[0-9]{2}\$[./A-Za-z0-9]{53}$ ]]; then
+      if printf '%s\n' "$PERF_MONITOR_HTPASSWD" > "$PERF_MONITOR_SECURITY_DIR/htpasswd" &&
+         printf '%s' "$PERF_MONITOR_PASSWORD" > "$PERF_MONITOR_SECURITY_DIR/password" &&
+         printf '%s' prometheus > "$PERF_MONITOR_SECURITY_DIR/username"; then
+        PERF_MONITOR_BCRYPT="${PERF_MONITOR_HTPASSWD#prometheus:}"
+      else
+        printf 'Credential files could not be written. Check the security directory.\n' >&2
+      fi
+    else
+      printf 'htpasswd generation failed. Check the password and httpd-tools installation.\n' >&2
+    fi
+    unset PERF_MONITOR_PASSWORD PERF_MONITOR_HTPASSWD
+    ```
+
+    Next, generate `web-config.yaml` to specify certificate paths and the authentication user. The deployment manifest configures the plugin to read this file through `--web.config.file`.
+
+    ```bash
+    if [ -n "${PERF_MONITOR_BCRYPT:-}" ]; then
+      cat > "$PERF_MONITOR_SECURITY_DIR/web-config.yaml" <<EOF_CONFIG
+    tls_server_config:
+      cert_file: /etc/kunpeng-perf-monitor/tls/tls.crt
+      key_file: /etc/kunpeng-perf-monitor/tls/tls.key
+    basic_auth_users:
+      prometheus: "$PERF_MONITOR_BCRYPT"
+    EOF_CONFIG
+    else
+      printf 'Credentials are not ready. Repeat the password preparation steps.\n' >&2
+    fi
+    unset PERF_MONITOR_BCRYPT
+    ```
+
+3. Create the certificate Secret.
+
+    `kunpeng-perf-monitor-tls` stores the server certificate and private key. The deployment manifest mounts it at `/etc/kunpeng-perf-monitor/tls` in the plugin container to provide HTTPS.
+
+    ```bash
+    kubectl -n default create secret tls kunpeng-perf-monitor-tls \
+      --cert="$PERF_MONITOR_SECURITY_DIR/tls.crt" \
+      --key="$PERF_MONITOR_SECURITY_DIR/tls.key" \
+      --dry-run=client -o yaml | kubectl apply -f -
+    ```
+
+4. Create the authentication configuration Secret.
+
+    `kunpeng-perf-monitor-web-config` stores `web-config.yaml`. The deployment manifest mounts it at `/etc/kunpeng-perf-monitor/web`, and the plugin reads it through `--web.config.file`. `--dry-run=client -o yaml` generates the Secret manifest, and `kubectl apply -f -` creates or updates it in the cluster.
+
+    ```bash
+    kubectl -n default create secret generic kunpeng-perf-monitor-web-config \
+      --from-file=web-config.yaml="$PERF_MONITOR_SECURITY_DIR/web-config.yaml" \
+      --dry-run=client -o yaml | kubectl apply -f -
+    ```
+
+5. Create the scrape credential Secret only for Prometheus mode. **Skip this step in standalone mode.**
+
+    Before switching from standalone mode to Prometheus mode, you must complete this step. The certificates and password do not need to be regenerated.
+
+    `kunpeng-perf-monitor-scrape` stores the username, password, and CA certificate for Prometheus to verify the plugin certificate and authenticate. The ServiceMonitor in this guide references this Secret, and Prometheus Operator generates the scrape configuration accordingly. Prometheus does not need the plugin's private key. This Secret must be in the same `default` namespace as the ServiceMonitor.
+
+    ```bash
+    kubectl -n default create secret generic kunpeng-perf-monitor-scrape \
+      --from-file=username="$PERF_MONITOR_SECURITY_DIR/username" \
+      --from-file=password="$PERF_MONITOR_SECURITY_DIR/password" \
+      --from-file=ca.crt="$PERF_MONITOR_SECURITY_DIR/ca.crt" \
+      --dry-run=client -o yaml | kubectl apply -f -
+    ```
+
+It is recommended that you retain the certificate directory on the master node for verification and backup, and protect private keys and passwords.
+
 ## DevKit Collector Deployment<a name="devkit-collector-deployment"></a>
 
-The commands in this section are executed on the control node where the source code has been obtained and the Kubernetes cluster is accessible. For first-time use, you are advised to use the NodePort standalone mode for deployment.
+The commands in this section are executed on the master node where the source code has been obtained and the Kubernetes cluster is accessible. For first-time use, you are advised to use the standalone mode for deployment.
 
 The deployment manifest `config/kunpeng-perf-monitor/k8s/deployment-devkit.yaml` creates the following resources in the `default` namespace.
 
@@ -171,7 +285,7 @@ The deployment manifest `config/kunpeng-perf-monitor/k8s/deployment-devkit.yaml`
 |Role/RoleBinding|kunpeng-perf-monitor-config-reader|
 |ConfigMap|kunpeng-perf-monitor-devkit-config|
 |DaemonSet|kunpeng-perf-monitor-devkit|
-|Service|kunpeng-perf-monitor-devkit|
+|Service (ClusterIP)|kunpeng-perf-monitor-devkit|
 |Container port|9100|
 |DevKit Tuner CLI|/opt/devkit/devkit|
 
@@ -179,7 +293,7 @@ The deployment manifest `config/kunpeng-perf-monitor/k8s/deployment-devkit.yaml`
 > Kunpeng DevKit Tuner CLI uses PMU to capture related data. Therefore, the deployment file runs the DaemonSet as the `root` user, adds the `SYS_ADMIN` capability, and mounts the CPU- and PMU-related sysfs in read-only mode. Before deployment, confirm that these permissions comply with the security policy of the target cluster.
 > In addition, the DaemonSet sets `hostPID: true` to obtain process information on the node.
 
-**Deployment in NodePort Standalone Mode<a name="devkit-collector-nodeport-deployment"></a>**
+**Deployment in Standalone Mode<a name="devkit-collector-standalone-deployment"></a>**
 
 1. Go to the source code directory.
 
@@ -193,7 +307,7 @@ The deployment manifest `config/kunpeng-perf-monitor/k8s/deployment-devkit.yaml`
     kubectl delete -f config/kunpeng-perf-monitor/k8s/devkit-prometheus/deployment.yaml --ignore-not-found
     ```
 
-3. Deploy the DevKit Collector in NodePort standalone mode.
+3. Deploy the DevKit Collector in standalone mode.
 
     ```bash
     kubectl apply -f config/kunpeng-perf-monitor/k8s/deployment-devkit.yaml
@@ -214,9 +328,9 @@ The deployment manifest `config/kunpeng-perf-monitor/k8s/deployment-devkit.yaml`
     kubectl get daemonset,pod,service -o wide
     ```
 
-    Each eligible node should run one Pod that is `Running` and `Ready`. The service type should be `NodePort`, and the port should include `9100:30010/TCP`. The output is similar to the following:
+    Each eligible node should run one Pod that is `Running` and `Ready`. The service type should be `ClusterIP`, and the port should include `9100/TCP`. The output is similar to the following:
 
-    ```bash
+    ```output
     NAME                                         DESIRED   CURRENT   READY   UP-TO-DATE   AVAILABLE   NODE SELECTOR              AGE   CONTAINERS             IMAGES                     SELECTOR
     daemonset.apps/kunpeng-perf-monitor-devkit   1         1         1       1            1           kubernetes.io/arch=arm64   43h   kunpeng-perf-monitor   kunpeng-perf-monitor:1.0   app.kubernetes.io/component=devkit-collector,app.kubernetes.io/name=kunpeng-perf-monitor
 
@@ -225,7 +339,7 @@ The deployment manifest `config/kunpeng-perf-monitor/k8s/deployment-devkit.yaml`
 
     NAME                                  TYPE        CLUSTER-IP    EXTERNAL-IP   PORT(S)          AGE   SELECTOR
     service/kubernetes                    ClusterIP   10.96.0.1     <none>        443/TCP          21d   <none>
-    service/kunpeng-perf-monitor-devkit   NodePort    10.96.1.186   <none>        9100:30010/TCP   43h   app.kubernetes.io/component=devkit-collector,app.kubernetes.io/name=kunpeng-perf-monitor
+    service/kunpeng-perf-monitor-devkit   ClusterIP   10.96.1.186   <none>        9100/TCP   43h   app.kubernetes.io/component=devkit-collector,app.kubernetes.io/name=kunpeng-perf-monitor
     ```
 
 **(Optional) Deployment in Prometheus Mode<a name="devkit-collector-prometheus-deployment"></a>**
@@ -241,7 +355,15 @@ If **the cluster has completed Prometheus deployment according to the [kube-prom
 
     The `ServiceMonitor` resource and the `prometheus-k8s` and `grafana` services should be queryable. Only then can the DevKit Collector be deployed.
 
-2. Delete the deployment based on NodePort standalone mode and wait for the old Pods to be deleted.
+2. Confirm that the Prometheus scrape credential Secret has been created.
+
+    When switching from standalone mode, complete step 5 of [Certificate and Authentication Preparation](#devkit-collector-security-preparation), then run the following command to check the Secret. It should contain three data entries: `username`, `password`, and `ca.crt`.
+
+    ```bash
+    kubectl -n default get secret kunpeng-perf-monitor-scrape
+    ```
+
+3. Delete the deployment based on standalone mode and wait for the old Pods to be deleted.
 
     ```bash
     kubectl delete -f config/kunpeng-perf-monitor/k8s/deployment-devkit.yaml \
@@ -250,9 +372,9 @@ If **the cluster has completed Prometheus deployment according to the [kube-prom
       -l app.kubernetes.io/component=devkit-collector --timeout=5m
     ```
 
-    If the NodePort standalone mode was not used for deployment, the second command may report that no matching resources were found. You can proceed to the next step.
+    If the standalone mode was not used for deployment, the second command may report that no matching resources were found. You can proceed to the next step.
 
-3. Deploy the DevKit Collector in Prometheus mode.
+4. Deploy the DevKit Collector in Prometheus mode.
 
     ```bash
     kubectl apply -f config/kunpeng-perf-monitor/k8s/devkit-prometheus/deployment.yaml
@@ -260,14 +382,21 @@ If **the cluster has completed Prometheus deployment according to the [kube-prom
       daemonset/kunpeng-perf-monitor-devkit --timeout=5m
     ```
 
-4. View the services and ServiceMonitor.
+5. Check the plugin service.
 
     ```bash
     kubectl -n default get service kunpeng-perf-monitor-devkit
-    kubectl -n default get servicemonitor kunpeng-perf-monitor-devkit -o yaml | grep endpoints
     ```
 
-    The service type should be `ClusterIP`, the ServiceMonitor collection path should be `/metrics`, and each `Ready` Pod should correspond to one endpoint.
+    This service is in the `default` namespace. Its type should be `ClusterIP`, and its ports should include `9100/TCP`.
+
+6. Check the plugin ServiceMonitor.
+
+    ```bash
+    kubectl -n default get servicemonitor kunpeng-perf-monitor-devkit -o yaml
+    ```
+
+    The plugin's Prometheus deployment manifest creates this ServiceMonitor to configure Prometheus discovery and scraping of plugin metrics. Its `scheme` should be `https`, and its path should be `/metrics`. The `kunpeng-perf-monitor-scrape` Secret referenced by `basicAuth` and `tlsConfig` must be in the same `default` namespace as the ServiceMonitor. Certificate verification uses `kunpeng-perf-monitor-devkit.default.svc`; it is recommended that you retain CA and hostname verification.
 
 ## DevKit Collector Usage<a name="devkit-collector-usage"></a>
 
@@ -275,33 +404,38 @@ If **the cluster has completed Prometheus deployment according to the [kube-prom
 
 DevKit Collector starts the first collection immediately after startup. The TopDown and Memory collectors run serially in the same Pod. It is recommended that you wait about 15 seconds after the Pod is ready before checking the metrics.
 
-**NodePort Standalone Mode<a name="devkit-collector-nodeport-verification"></a>**
+**Standalone Mode<a name="devkit-collector-standalone-verification"></a>**
 
-1. View the `INTERNAL-IP` of the node where the Pod is located.
+It is recommended that you verify metrics using the following local port forwarding procedure. The `kubectl` process on the master node establishes the forwarding, and the current account needs the corresponding Kubernetes permissions.
 
-    Assuming the node name is `master`, use the following command to view the `INTERNAL-IP` of the node.
+1. Start local-only port forwarding on the master node and keep that terminal running.
 
     ```bash
-    kubectl get node master -o wide
+    kubectl -n default port-forward --address 127.0.0.1 \
+      service/kunpeng-perf-monitor-devkit 19100:9100
     ```
 
-    Reference output:
+    In this example, `19100` is the local port on which `kubectl` listens on the master node, and `9100` is the service port that maps to the plugin Pod's metrics port. To change the local port, update `19100` in both this command and the `curl` command in the next step.
+
+    The same service can correspond to plugin Pods on multiple nodes. This command automatically selects one of those Pods and connects to it, so the next step shows metrics from that Pod's node. To verify a specific node, use the `NODE` column in the deployment check output to find its plugin Pod, then replace `service/kunpeng-perf-monitor-devkit` in the command with `pod/<pod-name>`.
+
+2. Open another terminal on the same master node using the same account, and first set the certificate storage directory. If a custom directory is used, specify the same path used during certificate preparation.
 
     ```bash
-    NAME     STATUS   ROLES                  AGE   VERSION    INTERNAL-IP     EXTERNAL-IP   OS-IMAGE                    KERNEL-VERSION                             CONTAINER-RUNTIME
-    master   Ready    control-plane,worker   22d   v1.28.14   192.168.122.2   <none>        openEuler 24.03 (LTS-SP3)   6.6.0   containerd://1.6.22.28
+    PERF_MONITOR_SECURITY_DIR="$HOME/.config/kunpeng-perf-monitor/security"
     ```
 
-    Record the `INTERNAL-IP` of the node (`192.168.122.2` in the example). This address is represented by `<node-ip>` in the following text.
-
-2. Access the metric interface to view the related metrics.
+    Next, run the following command separately to query the metrics, and enter the password configured earlier when `curl` prompts for it.
 
     ```bash
-    curl http://<node-ip>:30010/metrics | \
+    curl --noproxy kunpeng-perf-monitor-devkit.default.svc \
+      --resolve kunpeng-perf-monitor-devkit.default.svc:19100:127.0.0.1 \
+      --cacert "$PERF_MONITOR_SECURITY_DIR/ca.crt" --user prometheus \
+      https://kunpeng-perf-monitor-devkit.default.svc:19100/metrics | \
       grep -E kunpeng_node_devkit
     ```
 
-    Under the default system collection scope, the command output should contain the following metrics:
+    `--resolve` preserves the service name in the certificate while connecting through the local forwarded port. `--cacert` specifies the CA certificate used to verify the server certificate. It is recommended that you verify the server certificate with `--cacert` and avoid skipping verification with `-k`. Under the default system collection scope, the output should include:
 
     ```text
     kunpeng_node_devkit_topdown_collection_success{target="system",target_type="system"} 1
@@ -312,70 +446,29 @@ DevKit Collector starts the first collection immediately after startup. The TopD
 
 **Prometheus Mode<a name="devkit-collector-prometheus-verification"></a>**
 
-1. Confirm the address and port of the Prometheus service `<prometheus-address>:<port>`.
+By default, kube-prometheus provides Prometheus and Grafana through ClusterIP services for access within the cluster.
 
-  > **NOTE:**
-  >
-  > 1. In the default kube-prometheus deployment, the Prometheus service is deployed as `ClusterIP` and **is accessible only within the cluster**. To access it from outside the cluster (for example, from the physical machine of the corresponding node), configure it as `NodePort`. For configuration reference, see the **NodePort Configuration for Prometheus and Grafana** section below.
-  > 2. Grafana is the graphical operation interface built into kube-prometheus, which enables convenient metric query. It will also be used for metric query later in this document. Therefore, configure it as `NodePort` as well.
+If Prometheus or Grafana must be accessed from another machine, it is recommended that you configure access restrictions according to the actual environment.
 
-  **(Optional) NodePort Configuration for Prometheus and Grafana**  
-  In the default kube-prometheus deployment, the service type of Prometheus and Grafana is `ClusterIP`, meaning that they are accessible only within the cluster. To access these two services from outside, change their type to `NodePort`. The modification reference is as follows:
+1. Check the Prometheus and Grafana services deployed by kube-prometheus.
 
-  In the `manifests/` directory of kube-prometheus, modify the two service files as follows. The `nodePort` value can be adjusted based on the actual situation.
-  `grafana-service.yaml`: Change the value of `spec.type` to `NodePort`, and specify `nodePort: 30000` for the `http` port.
+    ```bash
+    kubectl -n monitoring get service prometheus-k8s grafana
+    ```
 
-  ```yaml
-  spec:
-    type: NodePort
-    ports:
-    - name: http
-      port: 3000
-      targetPort: http
-      nodePort: 30000
-  ```
+    These services are in the `monitoring` namespace and provide access to Prometheus and Grafana, respectively. Their default type is `ClusterIP`.
 
-  `prometheus-service.yaml` (service name: `prometheus-k8s`): Change the value of `spec.type` to `NodePort`, and specify `nodePort: 30090` for the `web` port (the `reloader-web` port is not exposed externally and is automatically assigned by the system).
+2. Check the ServiceMonitor created by the kunpeng-perf-monitor deployment manifest.
 
-  ```yaml
-  spec:
-    type: NodePort
-    ports:
-    - name: web
-      port: 9090
-      targetPort: web
-      nodePort: 30090
-    - name: reloader-web
-      port: 8080
-      targetPort: reloader-web
-  ```
+    ```bash
+    kubectl -n default get servicemonitor kunpeng-perf-monitor-devkit -o yaml
+    ```
 
-  In the root directory of the kube-prometheus source code, run the following commands to make the modified service configuration take effect.
+    This resource is in the `default` namespace and defines how Prometheus scrapes plugin metrics. Check that `scheme` is `https`, the path is `/metrics`, and `basicAuth` and `tlsConfig` reference the `kunpeng-perf-monitor-scrape` Secret. This Secret must be in the same `default` namespace as the ServiceMonitor.
 
-  ```bash
-  kubectl apply -f manifests/grafana-service.yaml \
-    -f manifests/prometheus-service.yaml
-  ```
+3. Query Prometheus targets from inside the cluster or through an access path configured by the administrator.
 
-  After the application is complete, run the following command to confirm that the two services have been updated to `NodePort`, and record the actual assigned ports.
-
-  ```bash
-  kubectl -n monitoring get service grafana prometheus-k8s
-  ```
-
-  **Querying `<prometheus-address>:<port>`**  
-  Run the following command:
-
-  ```bash
-  kubectl get svc -A | grep -i prometheus
-  ```
-
-  In the output, find the namespace where the Prometheus service resides (default: `monitoring`), the service name (default: `prometheus-k8s`), and `PORT(S)` (default: `9090`). If the Prometheus NodePort is configured as described above, `PORT(S)` is `9090:30090/TCP`, where `9090` is the service port and `30090` is the NodePort.
-
-- When accessing Prometheus within the cluster, `<prometheus-address>` is the `CLUSTER-IP` of the service, and `<port>` is the service port.
-- When accessing Prometheus from outside the cluster via NodePort, `<prometheus-address>` is the `INTERNAL-IP` of the node, and `<port>` is the NodePort after the colon in `PORT(S)`. The node address can be confirmed by running `kubectl get node <node-name> -o wide`.
-
-1. Replace `<prometheus-address>:<port>` with the actual address and port confirmed in the previous step, and query the active target.
+    The following command queries Prometheus's own HTTP API. With the default kube-prometheus configuration, replace `<prometheus-address>` with the Prometheus service `CLUSTER-IP` and `<port>` with its web port (9090 by default). The HTTPS address used by Prometheus to scrape plugin metrics is shown in the returned `scrapeUrl`.
 
     ```bash
     curl -fsS 'http://<prometheus-address>:<port>/api/v1/targets?state=active' | \
@@ -386,9 +479,9 @@ DevKit Collector starts the first collection immediately after startup. The TopD
 
     The output should be similar to the following:
 
-    ```bash
+    ```output
     {
-      "scrapeUrl": "http://<pod-ip>:9100/metrics",
+      "scrapeUrl": "https://<pod-ip>:9100/metrics",
       "health": "up",
       "lastError": "",
       "labels": {
@@ -530,7 +623,7 @@ The default background collection interval is `15` seconds. The environment vari
     Reapply the corresponding manifest in the root directory of the source code according to the current deployment mode.
 
     ```bash
-    # NodePort standalone mode
+    # standalone mode
     kubectl apply -f config/kunpeng-perf-monitor/k8s/deployment-devkit.yaml
 
     # Prometheus mode
@@ -547,7 +640,7 @@ The default background collection interval is `15` seconds. The environment vari
 
    The expected output is as follows:
 
-   ```bash
+   ```output
     - name: DEVKIT_COLLECT_INTERVAL
       value: "30"
    ```
@@ -616,15 +709,11 @@ kunpeng_node_devkit_topdown_bound_percent{
 
 #### (Recommended) Graphical Metric Check in Grafana<a name="devkit-collector-grafana"></a>
 
-This section applies to scenarios where **kube-prometheus has been deployed** and **the DevKit Collector is deployed in Prometheus mode**. The NodePort standalone mode only provides the `/metrics` interface and does not automatically write historical data to Prometheus. Therefore, trend charts cannot be viewed directly in Grafana.
+This section applies to scenarios where **kube-prometheus has been deployed** and **the DevKit Collector is deployed in Prometheus mode**. The standalone mode only provides the `/metrics` interface and does not automatically write historical data to Prometheus. Therefore, trend charts cannot be viewed directly in Grafana.
 
 **Graphical Metric Check**
 
-1. Access Grafana using a browser.
-
-    ```text
-    http://<node-ip>:<grafana-node-port>/
-    ```
+1. Open the Grafana access address configured in your environment in a browser.
 
 2. Log in to Grafana. The default username and password are `admin` and `admin`, respectively. After logging in, you will be required to change the password. It is recommended that you change it to a complex password.
 3. Query related metrics.
@@ -657,11 +746,15 @@ This section applies to scenarios where **kube-prometheus has been deployed** an
     |Symptom|Possible Cause|Handling Method|
     |--|--|--|
     |The Pod fails to start and the image cannot be found.|The image is not imported into the `k8s.io` namespace of containerd, or the node still uses the old image.|Run `ctr -n k8s.io images ls`, re-import the image, and then delete the failed Pod.|
-    |The NodePort cannot be accessed.|The Pod or service is not ready, or the node port is blocked by the firewall.|Check the Pod, service, EndpointSlice, and node network.|
+    |Local port forwarding fails.|The Pod or service is not ready, or port-forward permissions are missing.|Check the Pod, service, EndpointSlice, and Kubernetes permissions.|
+    |The Pod reports a missing Secret.|Security preparation is incomplete.|Create the required Secrets in `default` following the certificate and authentication preparation steps.|
+    |The metrics endpoint returns 401.|Credentials are missing or do not match.|Check the client password against the server bcrypt hash; retaining authentication is recommended.|
+    |Prometheus reports a certificate error.|The CA, certificate SAN, or serverName does not match.|Check the client CA and service identity; retaining certificate verification is recommended.|
+    |Prometheus scrapes time out.|ServiceMonitor, authentication, or optional network policy does not match.|Check the ServiceMonitor, Secrets, and any enabled network policy.|
     |`/metrics` is accessible but `collection_success` is `0`.|The DevKit Tuner CLI fails to execute commands or times out, or the report parsing fails.|Check the status and error in the `collection_finish` log.|
-    |ConfigMap changes do not take effect.|The YAML file contains unknown fields, incorrect field types or values, or simultaneous configuration of CPU cores and PIDs for the TopDown collector.|Check `devkit_config_rejected`, correct the errors, and resubmit the complete configuration.|
+    |ConfigMap changes do not take effect.|Configuration validation fails, or ServiceAccount/RBAC is unavailable.|Check `devkit_config_rejected` and ConfigMap watcher logs; retain the necessary DevKit token permissions.|
     |The system collection scope is not restored after the ConfigMap is deleted.|Deleting the ConfigMap retains the last valid configuration.|Resubmit a complete configuration with both CPU cores and PIDs being empty.|
-    |There is no target in Prometheus.|The ServiceMonitor is not selected by Prometheus.|Check the serviceMonitorSelector, namespace selector, and service labels of Prometheus.|
+    |There is no target in Prometheus.|The ServiceMonitor is not selected by Prometheus, or the scrape credential Secret is missing.|Check the serviceMonitorSelector, namespace selector, and service labels of Prometheus, and the kunpeng-perf-monitor-scrape Secret in the default namespace.|
     |`up` is `1` in Prometheus but service collection fails.|The HTTP scrape is normal, but the background collection fails.|Query `collection_success` and the last successful collection time of the two collectors.|
 
 When the DevKit Tuner CLI execution or result parsing fails, the DevKit Collector sets the current round's `collection_success` to `0` and stops publishing the current round's service metrics to avoid mistaking old data for current data. The last successful collection time is retained; after the issue is fixed, the next successful collection republishes the service metrics.
@@ -670,7 +763,7 @@ When the DevKit Tuner CLI execution or result parsing fails, the DevKit Collecto
 
 Select the corresponding command based on the current deployment mode.
 
-1. In NodePort standalone mode, run the following commands:
+1. In standalone mode, run the following commands:
 
     ```bash
     kubectl delete -f config/kunpeng-perf-monitor/k8s/deployment-devkit.yaml \
@@ -692,7 +785,39 @@ Select the corresponding command based on the current deployment mode.
       | grep kunpeng-perf-monitor || true
     ```
 
-    If no output is returned, the DevKit Collector resources created in this document have been deleted.
+    If no output is returned, the resources created by the DevKit Collector deployment manifest have been deleted.
+
+4. After uninstalling the plugin and confirming that its certificates and credentials are no longer needed, delete the cluster Secrets.
+
+    The following command deletes the server certificate, authentication configuration, and Prometheus scrape credentials. If standalone mode did not create the scrape credential Secret, `--ignore-not-found` ignores that resource.
+
+    ```bash
+    kubectl -n default delete secret \
+      kunpeng-perf-monitor-tls kunpeng-perf-monitor-web-config \
+      kunpeng-perf-monitor-scrape --ignore-not-found
+    ```
+
+5. Use the original account on the master node where the certificates were prepared to delete the local certificate and credential files.
+
+    The following commands remove the certificate, private key, authentication configuration, and password files. If a custom directory was used, specify that path. If the files need to be retained, it is recommended that you back them up first.
+
+    ```bash
+    PERF_MONITOR_SECURITY_DIR="$HOME/.config/kunpeng-perf-monitor/security"
+    rm -f -- "$PERF_MONITOR_SECURITY_DIR/tls.crt" \
+      "$PERF_MONITOR_SECURITY_DIR/tls.key" \
+      "$PERF_MONITOR_SECURITY_DIR/ca.crt" \
+      "$PERF_MONITOR_SECURITY_DIR/htpasswd" \
+      "$PERF_MONITOR_SECURITY_DIR/password" \
+      "$PERF_MONITOR_SECURITY_DIR/username" \
+      "$PERF_MONITOR_SECURITY_DIR/web-config.yaml"
+    ```
+
+    After removing the files, delete the empty directory and unset the directory variable in the current terminal.
+
+    ```bash
+    rmdir -- "$PERF_MONITOR_SECURITY_DIR"
+    unset PERF_MONITOR_SECURITY_DIR
+    ```
 
 ## Change History
 
