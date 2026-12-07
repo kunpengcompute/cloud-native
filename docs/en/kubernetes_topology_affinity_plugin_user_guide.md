@@ -516,3 +516,4 @@ Stop and uninstall the plugin if it is not required. Uninstall the plugin on wor
    | Version | Date   | Description         |
    | -------- | ---------- | ---------------- |
    | 01       | 2026-03-30 | This is the first official release. |
+   

@@ -55,7 +55,7 @@ The versions in [**Table 3**](#devkit-collector-verified-software-versions) have
 |Software|Version or Requirement|How to Obtain|Remarks|
 |--|--|--|--|
 |OS|openEuler 24.03 LTS SP3|[openEuler 24.03 LTS SP3 download page](https://www.openeuler.org/en/download/archive/detail/?version=openEuler%2024.03%20LTS%20SP3)||
-|Kubernetes|1.28.14|See the [sealos-based Kubernetes cluster deployment](https://sealos.run/en/docs/advanced/k8s/getting-started) for quick deployment.|DevKit Collector runtime environment|
+|Kubernetes|1.28.14|See the [sealos-based Kubernetes cluster deployment](https://sealos.cn/docs/advanced/k8s/getting-started) for quick deployment.|DevKit Collector runtime environment|
 |containerd|1.7.13|Installed together with sealos-based Kubernetes v1.28.14 installation.|Kubernetes container runtime|
 |Go|1.25.0 recommended|[Go official download page](https://go.dev/dl/)|If the official link download speed is too slow, you can switch to another trusted download source.|
 |Docker|18.09.0|Install it using Yum.|Used to build the kunpeng-perf-monitor image|

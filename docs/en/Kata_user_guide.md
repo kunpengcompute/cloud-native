@@ -677,3 +677,4 @@ After the preceding Kata runtime configurations, RuntimeClass creation, and syst
    | Version | Date   | Description         |
    | -------- | ---------- | ---------------- |
    | 01       | 2026-06-30 | This is the first official release. |
+   
