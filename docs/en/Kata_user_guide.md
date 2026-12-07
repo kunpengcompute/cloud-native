@@ -1,8 +1,12 @@
 # Kata Deployment Guide
 
+<!-- md-trans-meta sourceCommit=7ef1249a0a23752fa6cb8e8cf3f8dde626800ded translatedAt=2026-11-16T06:39:58.204Z pushedAt=2026-11-17T07:35:34.336Z nl=2 -->
+
+This document describes how to install, configure, and verify Kata Containers, and how to use the Nydus image acceleration solution to efficiently distribute container images. It is intended for users who deploy Kata Containers in the Kunpeng Arm architecture environment.
+
 ## Overview
 
-Kata Containers is an open-source container runtime project that aims to combine the lightweight container features with the security isolation advantages of virtual machines (VMs). Kata Containers starts a lightweight VM for each pod or container, and uses hardware virtualization technologies (such as KVM) to provide strong isolation. It is compatible with the Open Container Initiative (OCI) and Kubernetes container orchestration ecosystem. This document describes how to install, configure, and verify Kata Containers in the Kunpeng Arm architecture, and how to use the Nydus image acceleration solution to efficiently distribute container images.
+Kata Containers is an open-source container runtime project that aims to combine the lightweight container features with the security isolation advantages of virtual machines (VMs). Kata Containers starts a lightweight VM for each Pod or container, and uses hardware virtualization technologies (such as KVM) to provide strong isolation. It is compatible with the Open Container Initiative (OCI) and Kubernetes container orchestration ecosystem. This document describes how to install, configure, and verify Kata Containers in the Kunpeng Arm architecture, and how to use the Nydus image acceleration solution to efficiently distribute container images.
 
 ## Constraints
 
@@ -10,15 +14,15 @@ Kata Containers is an open-source container runtime project that aims to combine
 - Kata Containers uses Cloud-Hypervisor (CLH) as the VM manager, which requires the host machine to support hardware virtualization (KVM). Ensure that the KVM module has been enabled in the host machine kernel (`ls /dev/kvm`).
 - When a large number of Kata sandboxes (for example, more than 1,000) are concurrently running on a single node, the system resources of the host machine, such as memory, file descriptors, and PIDs, are consumed significantly. You need to adjust the system resources by following instructions in [Optimization for Concurrent Creation of Thousands of Sandboxes](#optimization-for-concurrent-creation-of-thousands-of-sandboxes) in this document.
 - Nydus image acceleration depends on the network connectivity of the remote registry service. Ensure that the cluster nodes can access the configured image repository address.
-- By default, pods in the Kata runtime use independent network namespaces. The host machine namespace sharing features, such as HostPID, may be restricted or not supported. In this document, `hostNetwork` is used, for only verification of concurrent startup of thousands of Kata containers, to reduce the impact of network plugin restrictions.
+- By default, Pods in the Kata runtime use independent network namespaces. The host machine namespace sharing features, such as HostPID, may be restricted or not supported. In this document, `hostNetwork` is used only for verification of concurrent startup of thousands of Kata containers, to reduce the impact of network plugin restrictions.
 - Some Kubernetes features (such as the privileged mode and some device plugins) may be restricted or not supported in the Kata runtime.
 
 ## Application Scenarios
 
 - **Multi-tenant isolation**: On cloud platforms or in PaaS services, workloads from different tenants require strong security isolation. Kata Containers uses VM-level isolation to prevent side-channel attacks between tenants and resource escape.
-- **Untrusted workload running**: For container images with untrusted sources or high security requirements (for example, the code execution environment submitted by a third party), Kata Containers can be used to limit the attack surface to the VMs.
+- **Untrusted workload running**: For container images with untrusted sources or high security requirements (for example, the code execution environment submitted by a third party), Kata Containers can be used to limit the attack surface to within the VMs.
 - **Security compliance**: Industries such as finance and government have strict compliance requirements on container isolation. Kata Containers provides hardware-level isolation to meet higher security standards.
-- **AI/Code sandbox**: Combined with Nydus image acceleration, this feature is applicable to temporary running environments that require fast startup and strong isolation, such as the AI agent code execution sandbox.
+- **AI/Code sandbox**: Combined with Nydus image acceleration, this feature is applicable to temporary runtime environments that require fast startup and strong isolation, such as the AI agent code execution sandbox.
 
 ## Software Installation
 
@@ -56,49 +60,49 @@ This document provides guidance based on specific environments. Before performin
 </td>
 <td class="cellrowborder" valign="top" width="38.38383838383838%" headers="mcps1.2.4.1.2 "><p id="p266mcpsimp">openEuler 24.03 LTS SP3</p>
 </td>
-<td class="cellrowborder" valign="top" width="35.35353535353536%" headers="mcps1.2.4.1.3 "><p id="p268mcpsimp"><a href="https://mirrors.huaweicloud.com/openeuler/openEuler-24.03-LTS-SP3/ISO/aarch64/openEuler-24.03-LTS-SP3-everything-aarch64-dvd.iso" target="_blank" rel="noopener noreferrer">Link</a></p>
+<td class="cellrowborder" valign="top" width="35.35353535353536%" headers="mcps1.2.4.1.3 "><p id="p268mcpsimp"><a href="https://mirrors.huaweicloud.com/openeuler/openEuler-24.03-LTS-SP3/ISO/aarch64/openEuler-24.03-LTS-SP3-everything-aarch64-dvd.iso" target="_blank" rel="noopener noreferrer">openEuler image download page</a></p>
 </td>
 </tr>
 <tr id="row270mcpsimp"><td class="cellrowborder" valign="top" width="26.26262626262626%" headers="mcps1.2.4.1.1 "><p id="p272mcpsimp">Kubernetes</p>
 </td>
 <td class="cellrowborder" valign="top" width="38.38383838383838%" headers="mcps1.2.4.1.2 "><p id="p274mcpsimp">1.28.14</p>
 </td>
-<td class="cellrowborder" valign="top" width="35.35353535353536%" headers="mcps1.2.4.1.3 "><p id="p276mcpsimp"><a href="https://www.hikunpeng.com/document/detail/en/kunpengcpfs/ecosystemEnable/Kubernetes/kunpengk8s_04_0001.html" target="_blank" rel="noopener noreferrer">Link</a></p>
+<td class="cellrowborder" valign="top" width="35.35353535353536%" headers="mcps1.2.4.1.3 "><p id="p276mcpsimp"><a href="https://www.hikunpeng.com/document/detail/en/kunpengcpfs/ecosystemEnable/Kubernetes/kunpengk8s_04_0001.html" target="_blank" rel="noopener noreferrer">Kubernetes Deployment Guide</a></p>
 </td>
 </tr>
 <tr id="row278mcpsimp"><td class="cellrowborder" valign="top" width="26.26262626262626%" headers="mcps1.2.4.1.1 "><p id="p280mcpsimp">containerd</p>
 </td>
 <td class="cellrowborder" valign="top" width="38.38383838383838%" headers="mcps1.2.4.1.2 "><p id="p282mcpsimp">1.7.27</p>
 </td>
-<td class="cellrowborder" valign="top" width="35.35353535353536%" headers="mcps1.2.4.1.3 "><p id="p284mcpsimp"><a href="https://www.hikunpeng.com/document/detail/en/kunpengcpfs/ecosystemEnable/Containerd/kunpengcontainerd_03_0001.html" target="_blank" rel="noopener noreferrer">Link</a></p>
+<td class="cellrowborder" valign="top" width="35.35353535353536%" headers="mcps1.2.4.1.3 "><p id="p284mcpsimp"><a href="https://www.hikunpeng.com/document/detail/en/kunpengcpfs/ecosystemEnable/Containerd/kunpengcontainerd_03_0001.html" target="_blank" rel="noopener noreferrer">Containerd Installation Guide</a></p>
 </td>
 </tr>
 <tr id="row286mcpsimp"><td class="cellrowborder" valign="top" width="26.26262626262626%" headers="mcps1.2.4.1.1 "><p id="p288mcpsimp">Kata Containers</p>
 </td>
 <td class="cellrowborder" valign="top" width="38.38383838383838%" headers="mcps1.2.4.1.2 "><p id="p290mcpsimp">3.27.0</p>
 </td>
-<td class="cellrowborder" valign="top" width="35.35353535353536%" headers="mcps1.2.4.1.3 "><p id="p292mcpsimp"><a href="https://github.com/kata-containers/kata-containers/releases/tag/3.27.0" target="_blank" rel="noopener noreferrer">Link</a></p>
+<td class="cellrowborder" valign="top" width="35.35353535353536%" headers="mcps1.2.4.1.3 "><p id="p292mcpsimp"><a href="https://github.com/kata-containers/kata-containers/releases/tag/3.27.0" target="_blank" rel="noopener noreferrer">Kata Containers 3.27.0 release page</a></p>
 </td>
 </tr>
 <tr id="row294mcpsimp"><td class="cellrowborder" valign="top" width="26.26262626262626%" headers="mcps1.2.4.1.1 "><p id="p296mcpsimp">Nydus</p>
 </td>
 <td class="cellrowborder" valign="top" width="38.38383838383838%" headers="mcps1.2.4.1.2 "><p id="p298mcpsimp">2.4.0</p>
 </td>
-<td class="cellrowborder" valign="top" width="35.35353535353536%" headers="mcps1.2.4.1.3 "><p id="p300mcpsimp"><a href="https://github.com/dragonflyoss/nydus/releases/tag/v2.4.0" target="_blank" rel="noopener noreferrer">Link</a></p>
+<td class="cellrowborder" valign="top" width="35.35353535353536%" headers="mcps1.2.4.1.3 "><p id="p300mcpsimp"><a href="https://github.com/dragonflyoss/nydus/releases/tag/v2.4.0" target="_blank" rel="noopener noreferrer">Nydus 2.4.0 release page</a></p>
 </td>
 </tr>
 <tr id="row302mcpsimp"><td class="cellrowborder" valign="top" width="26.26262626262626%" headers="mcps1.2.4.1.1 "><p id="p304mcpsimp">Nydus snapshotter</p>
 </td>
 <td class="cellrowborder" valign="top" width="38.38383838383838%" headers="mcps1.2.4.1.2 "><p id="p306mcpsimp">0.15.12</p>
 </td>
-<td class="cellrowborder" valign="top" width="35.35353535353536%" headers="mcps1.2.4.1.3 "><p id="p308mcpsimp"><a href="https://github.com/containerd/nydus-snapshotter/releases/tag/v0.15.12" target="_blank" rel="noopener noreferrer">Link</a></p>
+<td class="cellrowborder" valign="top" width="35.35353535353536%" headers="mcps1.2.4.1.3 "><p id="p308mcpsimp"><a href="https://github.com/containerd/nydus-snapshotter/releases/tag/v0.15.12" target="_blank" rel="noopener noreferrer">Nydus snapshotter 0.15.12 release page</a></p>
 </td>
 </tr>
 <tr id="row6598192163914"><td class="cellrowborder" valign="top" width="26.26262626262626%" headers="mcps1.2.4.1.1 "><p id="p05981928393">nerdctl</p>
 </td>
 <td class="cellrowborder" valign="top" width="38.38383838383838%" headers="mcps1.2.4.1.2 "><p id="p8599112153918">1.7.5</p>
 </td>
-<td class="cellrowborder" valign="top" width="35.35353535353536%" headers="mcps1.2.4.1.3 "><p id="p1859919203919"><a href="https://github.com/containerd/nerdctl/releases/tag/v1.7.5" target="_blank" rel="noopener noreferrer">Link</a></p>
+<td class="cellrowborder" valign="top" width="35.35353535353536%" headers="mcps1.2.4.1.3 "><p id="p1859919203919"><a href="https://github.com/containerd/nerdctl/releases/tag/v1.7.5" target="_blank" rel="noopener noreferrer">nerdctl 1.7.5 release page</a></p>
 </td>
 </tr>
 </tbody>
@@ -110,7 +114,7 @@ This section describes how to install and enable Kata. Before the installation a
 
 1. Create a temporary directory.
 
-    ```shell
+    ```ini
     mkdir ~/kata-temp
     ```
 
@@ -149,7 +153,7 @@ This section describes how to install and enable Kata. Before the installation a
 
 7. To configure containerd to access Kata, run the following command to modify the `/etc/containerd/config.toml` file and register the Kata runtime with the CRI plugin:
 
-    ```toml
+    ```shell
     sed -i '/\[plugins.\"io.containerd.grpc.v1.cri\".containerd.runtimes\]/a\        [plugins.\"io.containerd.grpc.v1.cri\".containerd.runtimes.kata]\n          runtime_type = \"io.containerd.kata.v2\"\n           [plugins.\"io.containerd.grpc.v1.cri\".containerd.runtimes.kata.options]\n             ConfigPath = \"/opt/kata/share/defaults/kata-containers/configuration-clh.toml\"' /etc/containerd/config.toml
     ```
 
@@ -159,7 +163,7 @@ This section describes how to install and enable Kata. Before the installation a
     systemctl restart containerd
     ```
 
-    >**NOTE:**
+    >**NOTE:** 
     >You are advised to back up the `/etc/containerd/config.toml` file before the modification to ensure that the file can be restored if any problem occurs.
 
 ## (Optional) Nydus Image Acceleration
@@ -273,13 +277,13 @@ This section describes how to install the Nydus component and configure related 
 
 2. Add the following content and save the file:
 
-    ```txt
+    ```shell
     [Unit] 
     Description=Nydus containerd snapshotter 
     After=network.target 
      
     [Service] 
-    # Ensure that the socket storage directory exists.
+    # Ensure that the directory for storing sockets exists.
     ExecStartPre=/bin/mkdir -p /run/containerd-nydus 
     # Start the gRPC service.
     ExecStart=/usr/local/bin/containerd-nydus-grpc --config /etc/nydus/config.toml  
@@ -386,7 +390,7 @@ This section describes how to verify the use of Kata in a Kubernetes cluster wit
     curl -u admin:passw0rd http://sealos.hub:5000/v2/_catalog
     ```
 
-    >**NOTE:**
+    >**NOTE:** 
     >1. The image can be any image. The image in this document is used only to verify whether Kata and Nydus can be used properly. It is for reference only.
     >2. If the Kubernetes cluster is installed using sealos, you can push the image to the local sealos repository by referring to this document. Modify the image repository based on the actual environment requirements.
 
@@ -404,19 +408,19 @@ This section describes how to verify the use of Kata in a Kubernetes cluster wit
     EOF
     ```
 
-    >**NOTE:**
+    >**NOTE:** 
     >The `handler` name must be the suffix of `[plugins...runtimes.kata]` in the `/etc/containerd/config.toml` configuration file. In this document, the example is `kata`.
 
 2. Check whether the creation is successful.
 
-    ```shell
+    ```output
     # kubectl get runtimeclass 
 
      NAME           HANDLER   AGE
      kata-runtime   kata      16m
     ```
 
-3. Add `runtimeClassName: kata-runtime` to the YAML file of the pod to connect the pod to Kata. The following is an example of the deployment file:
+3. Add `runtimeClassName: kata-runtime` to the YAML file of the Pod to connect the Pod to Kata. The following is an example of the deployment file:
 
     ```yaml
     apiVersion: v1 
@@ -427,12 +431,12 @@ This section describes how to verify the use of Kata in a Kubernetes cluster wit
       # 1. Specify the Kata runtime.
       runtimeClassName: kata-runtime 
      
-      # 2. Forcibly specify that the pod is deployed on the master node.
-      # Note: Run the kubectl get nodes command to check that the node name is master.
+      # 2. Forcibly specify that the Pod is deployed on the master node.
+      # Note: Run kubectl get nodes to confirm that the node name is master.
       nodeName: master 
      
       # 3. Key: Tolerate the taint of the master node.
-      # By default, sealos adds a NoSchedule taint to the master node. This configuration must be added so that the pod can be started.
+      # By default, sealos adds a NoSchedule taint to the master node. This configuration is required for the Pod to start.
       tolerations: 
       - key: "node-role.kubernetes.io/control-plane" 
         operator: "Exists" 
@@ -455,7 +459,7 @@ This section describes how to verify the use of Kata in a Kubernetes cluster wit
             memory: "1Gi"
     ```
 
-4. Start the pod and check whether Kata is successfully connected.
+4. Start the Pod and check whether Kata is successfully connected.
 
     ```shell
     ps aux | grep cloud-hypervisor
@@ -525,16 +529,16 @@ To concurrently create 1,000 Kata sandboxes on a single node, you need to optimi
 
 ### Modifying Kernel Parameter Restrictions
 
-Each pod of Kata Containers is a cloud-hypervisor process, which consumes a large number of system handles, ARP cache tables, and PIDs of the host machine. Therefore, the Linux kernel restrictions need to be loosened.
+Each Pod of Kata Containers is a cloud-hypervisor process, which consumes a large number of system handles, ARP cache tables, and PIDs of the host machine. Therefore, the Linux kernel restrictions need to be loosened.
 
 1. Add the following configurations to the `/etc/sysctl.conf` file:
 
     ```conf
-    # 1. Increase the inotify restrictions. (This is very important because each VM needs to monitor many file descriptors.)
+    # 1. Increase the inotify limit. (This is very important because each VM needs to monitor many file handles.)
     fs.inotify.max_user_watches = 1048576
     fs.inotify.max_user_instances = 81920
     
-    # 2. Expand the ARP cache table. (This prevents network disconnection and packet loss when there are a large number of containers.)
+    # 2. Expand the ARP cache table. (This prevents network disconnection and packet loss when there are many containers.)
     net.ipv4.neigh.default.gc_thresh1 = 4096
     net.ipv4.neigh.default.gc_thresh2 = 8192
     net.ipv4.neigh.default.gc_thresh3 = 16384
@@ -543,7 +547,7 @@ Each pod of Kata Containers is a cloud-hypervisor process, which consumes a larg
     fs.file-max = 2097152
     kernel.pid_max = 4194304
     
-    # 4. Optimize Conntrack to prevent the number of connections from being used up in high-concurrency scenarios.
+    # 4. Optimize Conntrack to prevent connections from being used up in high-concurrency scenarios.
     net.netfilter.nf_conntrack_max = 2097152
     ```
 
@@ -555,14 +559,14 @@ Each pod of Kata Containers is a cloud-hypervisor process, which consumes a larg
 
 ### Deployment Example for Starting Thousands of Kata Containers
 
-After the preceding Kata runtime configurations, RuntimeClass creation, and system parameter tuning are complete, you can use `Deployment` to start Kata containers in batches on a single node. The following example creates 1,000 Kata pods on the `master` node to verify the capability of starting thousands of Kata sandboxes concurrently.
+After the preceding Kata runtime configurations, RuntimeClass creation, and system parameter tuning are complete, you can use `Deployment` to start Kata containers in batches on a single node. The following example creates 1,000 Kata Pods on the `master` node to verify the capability of starting thousands of Kata sandboxes concurrently.
 
->**NOTE:**
+>**NOTE:** 
 >
->1. The `nodeName: master`, image path, CPU, and memory requests in the example are for reference only. Adjust them based on the actual node name, image repository, and host machine resource specifications.
->2. This example uses `hostNetwork: true` to enable pods to use the host network, reducing the impact of CNI plugins, pod IP address allocation, and ARP table scale on the verification for starting thousands of pods. When the host network is used, pods do not have independent networks, and the listening ports are shared with the host machine ports. Therefore, do not start services with the same fixed listening port in the container.
->3. If the node has a master or control plane taint, the `tolerations` configuration must be retained. Otherwise, the pods cannot be scheduled due to the taint.
->4. When thousands of Kata pods are created, a large number of `cloud-hypervisor` processes are started. You are advised to gradually increase the number of pods to 100, 300, 600, and 1,000, and observe the CPU, memory, PID, file descriptor, and system network status.
+>1. The `nodeName: master`, image address, CPU, and memory requests in the example are for reference only. Adjust them according to the actual node name, image repository, and host machine resource specifications.
+>2. This example uses `hostNetwork: true` to enable Pods to use the host network, reducing the impact of CNI plugins, Pod IP address allocation, and ARP table size on thousand-level startup verification. When the host network is used, Pods do not have independent networks, and the listening ports are shared with the host machine ports. Therefore, do not start services with the same fixed listening port in the container.
+>3. If the node has a master or control plane taint, the `tolerations` configuration must be retained. Otherwise, the Pods cannot be scheduled due to the taint.
+>4. When thousands of Kata Pods are created, a large number of `cloud-hypervisor` processes are started. You are advised to gradually increase the number of Pods to 100, 300, 600, and 1,000, and observe the CPU, memory, PID, file handle, and system network status.
 
 1. Create a namespace for deployment.
 
@@ -618,7 +622,7 @@ After the preceding Kata runtime configurations, RuntimeClass creation, and syst
 
     To verify the Kata+Nydus image acceleration, replace `image` with the converted Nydus image in the previous section. For example:
 
-    ```shell
+    ```yaml
     image: sealos.hub:5000/sandbox-templates:claude-code-nydus
     ```
 
@@ -638,14 +642,14 @@ After the preceding Kata runtime configurations, RuntimeClass creation, and syst
     kubectl -n kata-scale rollout status deployment/kata-sandbox-1000
     ```
 
-4. Check the pod running status.
+4. Check the Pod running status.
 
     ```shell
     kubectl -n kata-scale get pods -o wide
     kubectl -n kata-scale get pods --field-selector=status.phase=Running --no-headers | wc -l
     ```
 
-    When the number of pods in the `Running` state reaches 1,000, thousands of Kata containers have been started at the Kubernetes layer.
+    When the number of Pods in the `Running` state reaches 1,000, thousand-level Kata container startup has been completed at the Kubernetes layer.
 
 5. Check the number of Kata VM processes.
 
@@ -653,7 +657,7 @@ After the preceding Kata runtime configurations, RuntimeClass creation, and syst
     ps -ef | grep cloud-hypervisor | grep -v grep | wc -l
     ```
 
-    The number should be close to the number of pods in the `Running` state. If the number is obviously small, run the following commands to check the failure cause:
+    The number should be close to the number of Pods in the `Running` state. If the number is obviously small, run the following commands to check the failure cause:
 
     ```shell
     kubectl -n kata-scale get events --sort-by=.lastTimestamp
@@ -667,3 +671,10 @@ After the preceding Kata runtime configurations, RuntimeClass creation, and syst
     ```shell
     kubectl delete namespace kata-scale
     ```
+    
+## Change History
+
+   | Version | Date   | Description         |
+   | -------- | ---------- | ---------------- |
+   | 01       | 2026-06-30 | This is the first official release. |
+   

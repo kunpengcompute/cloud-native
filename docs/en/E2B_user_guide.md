@@ -1,10 +1,14 @@
 # E2B Deployment Guide
 
+<!-- md-trans-meta sourceCommit=cceb76ccfe151e0e5c52b00b46da46c66df4a9d3 translatedAt=2026-11-16T06:39:26.380Z pushedAt=2026-11-17T08:13:16.312Z nl=2 -->
+
+This document describes the deployment of the English2Bits (E2B) management platform on the Kunpeng Arm architecture, including environment preparation, software installation, service deployment, configuration modification, service verification, and resource adjustment methods. It is intended for on-premises deployment and O&M personnel.
+
 ## Introduction
 
 ### Overview
 
-English2Bits (E2B) is an open-source AI code sandbox platform that provides a secure and isolated code execution environment for AI agents. E2B supports quick creation and destruction of lightweight sandbox instances. Each sandbox runs in an independent container or VM, and the security of the execution environment is ensured through resource restriction and network isolation.
+E2B is an open-source AI code sandbox platform that provides a secure and isolated code execution environment for AI agents. E2B supports quick creation and destruction of lightweight sandbox instances. Each sandbox runs in an independent container or VM, and the security of the execution environment is ensured through resource restriction and network isolation.
 
 The core capabilities of the E2B management platform are as follows:
 
@@ -34,7 +38,7 @@ This document is intended for on-premises deployment and O&M personnel. It descr
 
 - This document uses the AArch64 architecture and openEuler 24.03 LTS SP3 as the basic environment.
 - The `root` user or a user with equivalent permissions is required to install the RPM package, deploy services, and perform Docker operations.
-- The deployment node must be able to access the addresses for downloading the RPM packages, dependent components, and Docker image repository. In an offline environment, you need to prepare the dependent packages and images in advance.
+- The deployment node must be able to access the addresses for downloading the RPM packages, dependent components, and Docker image repository. In an offline environment, you need to prepare the dependency packages and images in advance.
 - The `4646` and `2900` ports must be enabled on the server for accessing Nomad and Harbor, respectively.
 - If a Docker proxy is temporarily configured during the installation to pull images, the Docker proxy must be disabled before you run `bash build.sh --start`.
 - E2B saves some configurations in PostgreSQL. After a sandbox is started, you can run SQL commands to adjust parameters such as the sandbox timeout interval and maximum concurrency.
@@ -82,8 +86,8 @@ This document provides deployment guidance based on specific environments. Befor
 | `PG_PORT` | `5432` | PostgreSQL container service port.|
 | `MINIO_PORT` | `9000` | MinIO service port. MinIO is not required for single-node deployment.|
 | `MINIO_CONSOLE_PORT` | `9001` | MinIO console port. MinIO is not required for single-node deployment.|
-| `HARBOR_HTTP_PORT` | `2900` | Harbor service port. You can access the Harbor management system through `server_ip:2900`.|
-| `NOMAD_PORT` | `4646` | Nomad service port. You can access the Nomad management system through `server_ip:4646`.|
+| `HARBOR_HTTP_PORT` | `2900` | Harbor service port. You can access the Harbor management system via `server_ip:2900`.|
+| `NOMAD_PORT` | `4646` | Nomad service port. You can access the Nomad management page via `server_ip:4646`. |
 | `NOMAD_HTTP_PORT` | `4646` | Nomad health check port.|
 | `CONSUL_HTTP_PORT` | `8500` | Consul health check port.|
 
@@ -225,7 +229,7 @@ This section describes how to use the `/opt/e2b-infra/build.sh` script to downlo
 
     Command description: Switches to the E2B installation directory. All subsequent commands are executed in this directory.
 
-2. Download the dependency components.
+2. Download the dependent components.
 
     ```bash
     bash build.sh --download
@@ -258,10 +262,9 @@ This section describes how to use the `/opt/e2b-infra/build.sh` script to downlo
     ```bash
     bash build.sh --stop
     bash build.sh --uninstall
-    bash build.sh --start
     ```
 
-    Command description: `--stop` is used to stop the started services, `--uninstall` is used to clear the installed components, and `--start` is used to start the services again.
+    Command description: `--stop` is used to stop the started services, and `--uninstall` is used to clear the installed components.
 
 ### Default Harbor Account
 
@@ -273,7 +276,7 @@ The default Harbor access information is as follows:
 | `HARBOR_USER` | `admin` | Harbor administrator account.|
 | `HARBOR_PASSWORD` | `Harbor12345` | Default password of the Harbor administrator.|
 
-> **NOTE:** 
+> **NOTE:**  
 > In the production environment, you are advised to change the default password upon the first login and restrict the Harbor management page access based on the site security requirements.
 
 ## Service Verification
@@ -392,7 +395,7 @@ The configuration unit is MB. For example, if the memory allocated to a single s
 2 GB × 50 + 20 GB = 120 GB = 122880 MB
 ```
 
-> **NOTE:** 
+> **NOTE:**  
 > This formula is used to estimate the upper limit of the `template-manager-system` memory. The actual configuration needs to be adjusted based on the total memory of the host machine, reserved system memory, resource usage of other services, and peak service concurrency.
 
 ## Common O&M Commands
@@ -402,7 +405,7 @@ The configuration unit is MB. For example, if the memory allocated to a single s
 | Command| Description| Application Scenario|
 | --- | --- | --- |
 | `bash build.sh --download` | Downloads the components on which the deployment depends.| Run this command when the deployment is performed for the first time or dependencies are missing.|
-| `bash build.sh --install` | Installs the dependent components and pull the Docker images.| Run this command after the dependencies are downloaded.|
+| `bash build.sh --install` | Installs the dependent components and pulls the Docker images.| Run this command after the dependencies are downloaded.|
 | `bash build.sh --start` | Starts E2B services.| Run this command to start services after the installation is complete.|
 | `bash build.sh --stop` | Stops E2B services.| Run this command when the service is abnormal or before maintenance and uninstallation.|
 | `bash build.sh --uninstall` | Uninstalls or clears the deployed components.| Run this command to clear the environment or redeploy the components after the startup fails.|
@@ -507,3 +510,9 @@ Solution:
 
 3. Check whether the firewall or security group allows traffic to pass through port `2900`.
 4. Use the default account `admin` and password `Harbor12345` to log in. You are advised to change the default password after login in the production environment.
+
+## Change History
+
+   | Version | Date   | Description         |
+   | -------- | ---------- | ---------------- |
+   | 01       | 2026-06-30 | This is the first official release. |

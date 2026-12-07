@@ -1,12 +1,16 @@
 # Kunpeng Topology Affinity Plugin User Guide
 
+<!-- md-trans-meta sourceCommit=7ef1249a0a23752fa6cb8e8cf3f8dde626800ded translatedAt=2026-11-16T06:45:04.568Z pushedAt=2026-11-17T03:12:56.234Z nl=2 -->
+
+This document describes how to deploy and use the Kunpeng Topology Affinity Plugin (Kunpeng TAP), covering environment requirements, source code compilation, systemd-based and container-based deployment methods, and Pod resource allocation verification. It is intended for users who optimize Kubernetes container NUMA affinity on servers running the openEuler OS.
+
 ## Introduction<a name="EN-US_TOPIC_0000002525264761"></a>
 
 ### Overview<a name="EN-US_TOPIC_0000002525344727"></a>
 
 This document describes how to deploy and use the Kunpeng Topology Affinity Plugin (Kunpeng TAP) on servers running the openEuler OS.
 
-In a Kubernetes cluster, if CPU isolation, memory, and NUMA affinity need to be optimized, it is required to enable the static policy of the CPU manager and set the topology manager policy to the best-effort or single-NUMA-node mode. In this case, only when the QoS attribute of the Pod (container management unit of Kubernetes) is of the `Guaranteed` type (that is, the resource request value is an integer equal to the limit value), the policy can optimize the effect. However, most cloud service providers need to deploy a large number of containers on a server, and the number of deployed containers even exceeds the number of physical cores of the server. In this scenario, the static policy of the CPU manager cannot be enabled due to physical resource restrictions. As a result, CPU affinity cannot be ensured during container running.
+In an open-source Kubernetes cluster, to optimize CPU isolation, memory, and NUMA affinity, you are required to enable the static policy of the CPU manager and set the topology manager policy to the best-effort or single-NUMA-node mode. In this case, only when the QoS attribute of the Pod (container management unit of Kubernetes) is of the `Guaranteed` type (that is, the resource request value is an integer equal to the limit value), the policy can take effect. However, most cloud service providers need to deploy a large number of containers on a server, and the number of deployed containers even exceeds the number of physical cores of the server. In this scenario, the static policy of the CPU manager cannot be enabled due to physical resource restrictions. As a result, CPU affinity cannot be ensured during container runtime.
 
 To solve this problem, Kunpeng BoostKit provides the Kunpeng TAP for Kubernetes cluster resource management. It helps compute nodes optimize system resource management and provides different allocation policies for resources such as CPU and memory, to meet high performance requirements in various scenarios. Currently, Kunpeng TAP provides the NUMA adaptation feature and implements a plugin-based Kubernetes NUMA affinity scheduling policy. This plugin takes effect when a Pod is deployed on a compute node. It automatically adjusts the CPU scheduling range of the Pod based on CPU resource allocation of the compute node. In this way, the restriction that the resource request value should be an integer equal to the limit value can be bypassed, and the NUMA affinity and Pod overcommitment features can be maintained.
 
@@ -16,10 +20,10 @@ Currently, this feature is incompatible with the open-source Kubernetes topology
 
 Kunpeng TAP consists of Kunpeng TAP Policy Manager and Kunpeng TAP Proxy. It operates at the node level within a Kubernetes cluster and dynamically adjusts the CPU scheduling range of containers by acting as a proxy for container requests.
 
-Kunpeng TAP can be deployed in proxy mode or Node Resource Interface (NRI) mode. [**Figure 1**](#kunpeng-tap-architecture) shows the architecture of the Kunpeng TAP in proxy mode, and [**Table 1**](#functions-of-kunpeng-tap-and-related-modules) describes the functions of each module.
+Kunpeng TAP can be deployed in proxy mode or Node Resource Interface (NRI) plugin mode. [**Figure 1**](#kunpeng-tap-architecture) shows the architecture in proxy mode, and [**Table 1**](#functions-of-kunpeng-tap-and-related-modules) describes the functions of each module.
 
 **Figure 1** Kunpeng TAP architecture<a name="fig11864115615445"></a><a id="kunpeng-tap-architecture"></a><br>
-![](figures/en-us_kunpeng_tap_architecture.png "Kunpeng TAP architecture")
+![Kunpeng TAP architecture in proxy mode: Container creation requests from the kubelet are forwarded to the container runtime through TAP Proxy, and the Policy Manager adjusts the CPU scheduling range based on NUMA affinity.](figures/en-us_kunpeng_tap_architecture.png "Kunpeng TAP architecture")
 
 Kunpeng TAP adopts a request proxy approach. It adjusts resource parameters for container creation requests between the kubelet and the container runtime.
 
@@ -41,31 +45,29 @@ In NRI mode supported by containerd v1.7.0 and later versions, Kunpeng TAP commu
 
 **Figure 2** Operating architecture in NRI mode<a name="fig19472125713354"></a><a id="operating-architecture-in-nri-mode"></a>
 
-![](figures/en-us_architecture_in_NRI_mode.png)
+![Operating architecture in NRI mode: Kunpeng TAP communicates with containerd as an NRI plugin, and the container request path does not include a proxy, providing better stability](figures/en-us_architecture_in_NRI_mode.png)
 
 ## Environment Requirements<a name="EN-US_TOPIC_0000002514027348"></a>
 
 This document provides guidance based on openEuler environments. Before performing operations, ensure that your hardware and software meet the requirements.
 
-**Table 1** Hardware requirement<a id="hardware-requirement"></a>
+**Table 2** Hardware requirement<a id="hardware-requirement"></a>
 
 |Item|Description|
 |--|--|
 |Processor|Kunpeng 920 series processor or Kunpeng 950 processor|
 
-**Table 2** OS and software requirements<a id="os-and-software-requirements"></a>
+**Table 3** OS and software requirements<a id="os-and-software-requirements"></a>
 
 |Item|Version|How to Obtain|
 |--|--|--|
-|OS|openEuler 20.03 LTS SP3|[Link](https://repo.openeuler.org/openEuler-20.03-LTS-SP3/ISO/aarch64/)|
-|OS|openEuler 22.03 LTS SP4|[Link](https://repo.openeuler.org/openEuler-22.03-LTS-SP4/ISO/aarch64/)|
-|OS|openEuler 24.03 LTS SP3|[Link](https://repo.openeuler.org/openEuler-24.03-LTS-SP3/ISO/aarch64/)|
-|Golang|1.25|[Link](https://golang.google.cn/dl/)<br>You are advised to configure a Chinese repository in the Golang environment so that the binary dependency package can be downloaded and installed.|
-|Make|-|Install it using a Yum repository.|
-|Kubernetes|1.23.6 or 1.25.16|-|
-|Docker|20.10.14|Install it using a Yum repository.|
-|Containerd|1.6.8 or 1.7.0 (The version must be later than 1.7.0 in NRI mode.)|[Link](https://github.com/containerd/containerd/releases/tag/v1.6.8)|
-|Kunpeng TAP source code|release-0.3|[Link](https://gitcode.com/boostkit/cloud-native)|
+|OS|openEuler 20.03 LTS SP3<br>openEuler 22.03 LTS SP4<br>openEuler 24.03 LTS SP3|[openEuler 20.03 LTS SP3 download page](https://repo.openeuler.org/openEuler-20.03-LTS-SP3/ISO/aarch64/)<br>[openEuler 22.03 LTS SP4 download page](https://repo.openeuler.org/openEuler-22.03-LTS-SP4/ISO/aarch64/)<br>[openEuler 24.03 LTS SP3 download page](https://repo.openeuler.org/openEuler-24.03-LTS-SP3/ISO/aarch64/)|
+|Golang|1.25|You are advised to configure a Chinese repository in the Golang environment so that the binary dependency package can be downloaded and installed.|
+|Make|-|Install it using Yum.|
+|Kubernetes|1.23.6 or 1.25.16|Install it using Yum.|
+|Docker|20.10.14|Install it using Yum.|
+|containerd|1.6.8 or 1.7.0 or later (NRI mode requires 1.7.0 or later)|[containerd v1.6.8 release page](https://github.com/containerd/containerd/releases/tag/v1.6.8)|
+|Kunpeng TAP source code|release-0.3|[Kunpeng TAP source code repository](https://gitcode.com/boostkit/cloud-native)|
 |Kunpeng TAP|release-0.3|Executable file of Kunpeng TAP, which is obtained by compilation. For details, see [Compiling Kunpeng TAP](#compiling-kunpeng-tap).|
 
 ## Compiling Kunpeng TAP<a name="EN-US_TOPIC_0000002525264763"></a>
@@ -146,7 +148,7 @@ Deploy Kunpeng TAP on the target compute nodes and verify that the plugin is run
 
         If you need to modify startup parameters, modify the parameters under `ExecStart=` in the `hack/kunpeng-tap/kunpeng-tap.service.docker` file in the source code directory.
 
-        ```txt
+        ```ini
         [Unit]
         Description=Kunpeng Topology-Affinity Plugin Service
         After=network.target
@@ -162,8 +164,8 @@ Deploy Kunpeng TAP on the target compute nodes and verify that the plugin is run
         WantedBy=multi-user.target
         ```
 
-        >![](public_sys-resources/icon-note.gif) **Note:**
-        >To specify containerd as the runtime, use the following installation command. You can modify the parameters in the `hack/kunpeng-tap/kunpeng-tap.service.containerd` file in the source code directory.
+        >![](public_sys-resources/icon-note.gif) **NOTE:** 
+        >To specify containerd as the runtime, run the following installation command. You can modify the parameters in the `hack/kunpeng-tap/kunpeng-tap.service.containerd` file in the source code directory.
         >
         >```shell
         >make kunpeng-tap-install-service-containerd
@@ -199,16 +201,16 @@ Deploy Kunpeng TAP on the target compute nodes and verify that the plugin is run
             --resource-policy="numa-aware"
         ```
 
-    >![](public_sys-resources/icon-note.gif) **Note:**
-    >You can modify the parameters in the startup commands as required. [**Table 1**](#parameter-description) describes the parameters.
+    >![](public_sys-resources/icon-note.gif) **NOTE:** 
+    >You can modify the parameters in the startup commands as required. [**Table 4**](#parameter-description) describes the parameters.
 
-    **Table 1** Parameter description<a id="parameter-description"></a>
+    **Table 4** Parameter description<a id="parameter-description"></a>
 
     |Parameter|Description|Default Value|Configuration Principle|
     |--|--|--|--|
     |container-runtime-mode|Container runtime connected to the plugin, which can be Docker, containerd, or NRI.|Docker|Determine the container runtime according to that used in the Kubernetes cluster.|
-    |resource-policy|Container resource optimization policy. Currently, numa-aware and topology-aware are supported. numa-aware supports CPU NUMA affinity for containers of the Burstable type. topology-aware provides CPU affinity at the socket, die, and NUMA levels, and supports memory and GPU resource optimization.|topology-aware|Select a policy as required.|
-    |enable-memory-topology|After the topology-aware policy is enabled (by setting `--resource-policy=topology-aware`), the memory NUMA optimization function is disabled by default. To enable NUMA affinity for container memory, set `--enable-memory-topology=true`.|false|This configuration is in the alpha phase.|
+    |resource-policy|Container resource optimization policy. Currently, `numa-aware` and `topology-aware` are supported. `numa-aware` supports CPU NUMA affinity for containers of the Burstable type. `topology-aware` provides CPU affinity at the socket, die, and NUMA levels, and supports memory and GPU resource optimization.|topology-aware|Select a policy as required.|
+    |enable-memory-topology|After the `topology-aware` policy is enabled (by setting `--resource-policy=topology-aware`), the memory NUMA optimization function is disabled by default. To enable NUMA affinity for container memory, set `--enable-memory-topology=true`.|false|This configuration is in the alpha phase.|
     |topology-cluster-affinity|Enables cluster-level identification and allocation on the Kunpeng 950 processor. Containers are preferentially allocated at the cluster level.|false|The value is determined based on the server model and performance tuning requirements.|
     |v or verbose|Log level. The value ranges from 2 to 5.|2|The higher the level, the more detailed the logs.|
 
@@ -224,19 +226,19 @@ Deploy Kunpeng TAP on the target compute nodes and verify that the plugin is run
 
         For example, when using kubeadm to install a cluster, you can add the parameter to `/var/lib/kubelet/kubeadm-flags.env`.
 
-        ```txt
+        ```shell
         KUBELET_KUBEADM_ARGS="--network-plugin=cni --pod-infra-container-image=k8s.gcr.io/pause:3.6 --docker-endpoint=unix:///var/run/kunpeng/tap-runtime-proxy.sock"
         ```
 
     - In the containerd scenario, modify the following kubelet startup parameters.
 
-        ```txt
+        ```shell
         --container-runtime=remote --container-runtime-endpoint=unix:///var/run/kunpeng/tap-runtime-proxy.sock
         ```
 
         In this case, parameters in `/var/lib/kubelet/kubeadm-flags.env` can be:
 
-        ```txt
+        ```shell
         KUBELET_KUBEADM_ARGS="--network-plugin=cni --pod-infra-container-image=k8s.gcr.io/pause:3.6 --container-runtime=remote --container-runtime-endpoint=unix:///var/run/kunpeng/tap-runtime-proxy.sock"
         ```
 
@@ -257,7 +259,7 @@ Deploy Kunpeng TAP on the target compute nodes and verify that the plugin is run
 
 2. Enable the NRI function in the configuration file. If the following information does not exist, add it to the configuration file.
 
-    ```txt
+    ```toml
     [plugins]
       ...
       # Add the following content:
@@ -309,7 +311,7 @@ Deploy Kunpeng TAP on the target compute nodes and verify that the plugin is run
 
     The deployment file of the Kunpeng TAP container is in `config/kunpeng-tap/nri-plugin/daemonset.yaml`. If you need to set options, add the following information:
 
-    ```txt
+    ```yaml
             args:
               - "--container-runtime-mode=NRI"
               - "--nri-socket-path=/var/run/nri/nri.sock"
@@ -319,7 +321,7 @@ Deploy Kunpeng TAP on the target compute nodes and verify that the plugin is run
 
 6. After the deployment is complete, run the `kubectl` command to check the running status. If `READY` is `1/1` and `STATUS` is `Running`, the container is running properly.
 
-    ```txt
+    ```output
     # kubectl get pods -n kunpeng-tap -owide
     NAME                           READY   STATUS    RESTARTS      AGE           IP            NODE        NOMINATED NODE   READINESS GATES
     kunpeng-tap-nri-mhjwk   1/1     Running      0                  25h   10.244.2.59   compute01   <none>           <none>
@@ -335,7 +337,7 @@ Deploy Kunpeng TAP on the target compute nodes and verify that the plugin is run
 
 Kunpeng TAP allows you to specify CPU resource requirements during Pod deployment. The system automatically allocates resources based on NUMA affinity. By writing a YAML file and specifying the node selector, you can deploy a Pod on a specific node. After the plugin is deployed, you only need to specify the values of `request` and `limit` for CPU resources when deploying other Pods. The system automatically allocates resources based on NUMA affinity.
 
-The following is an example YAML file for deploying a single-container Pod. The CPU resources requested by the Pod are 4 cores at minimum, and 8 cores at maximum. The memory is fixed to 4 GB. `busybox` is used as the container image.
+The following is an example YAML file for deploying a single-container Pod. The CPU resources requested by the Pod are 4 cores at minimum, and 8 cores at maximum. The memory is fixed to 4 GiB. `busybox` is used as the container image.
 
 1. Create a YAML file `example.yaml`, and write the following configuration into the file:
 
@@ -363,10 +365,10 @@ The following is an example YAML file for deploying a single-container Pod. The 
 
 2. For example, to make the Pod run on the `compute01` node, add the following content to the `spec` section in the YAML file.
 
-    >![](public_sys-resources/icon-note.gif) **Note:**
+    >![](public_sys-resources/icon-note.gif) **NOTE:** 
     >In a Kubernetes cluster with multiple worker nodes, a Pod can be scheduled to different NUMA nodes. To make the Pod run on a specified node, add the `nodeSelector` field to the `spec` section in the YAML file and set `kubernetes.io/hostname` to the name of the target node.
 
-    ```txt
+    ```yaml
       nodeSelector:
         kubernetes.io/hostname: compute01 # Replace this field with the actual node name.
     ```
@@ -379,32 +381,32 @@ The following is an example YAML file for deploying a single-container Pod. The 
 
 4. Check whether Kunpeng TAP takes effect.
     1. Using Docker as an example, access the `compute01` node specified by `nodeSelector` in step 2, run the `docker` command to query the `CpusetCpus` parameter of the container, and determine whether NUMA affinity has been established.
-    2. Use `docker ps` to query container tasks running on the cluster nodes. In the `NAMES` column, find the `tap-example` container specified by `spec.containers.name` in step 1.
+    2. Run `docker ps` to query the container tasks running on the cluster nodes. In the `NAMES` column (the container name column in the `docker ps` output), find the `tap-example` container specified by `spec.containers.name` in step 1.
 
-        ```txt
+        ```shell
         # docker ps | grep tap-example
         ```
 
     3. Query the deployment parameter `CpusetCpus` of the target container based on its container ID. This parameter indicates the range of CPU cores that can be scheduled by the container.
 
-        ```txt
+        ```shell
         # docker inspect bf32de0d09fe | grep "CpusetCpus"
                     "CpusetCpus": "0-23",
         ```
 
         If memory binding is enabled, you can run the following command to check the corresponding node.
 
-        ```txt
+        ```shell
         # docker inspect bf32de0d09fe | grep "CpusetMems"
                     "CpusetMems": "0",
         ```
 
-        >![](public_sys-resources/icon-note.gif) **Note:**
+        >![](public_sys-resources/icon-note.gif) **NOTE:** 
         >The bound NUMA nodes are not fixed on different servers, and the values of `CpusetCpus` may be different.
 
         In the containerd scenario, you can run the following command to check the schedulable CPU range of a container:
 
-        ```txt
+        ```shell
         # crictl inspect bf32de0d09fe | grep "cpuset_cpus"
                     "cpuset_cpus": "0-23",
         ```
@@ -413,7 +415,7 @@ The following is an example YAML file for deploying a single-container Pod. The 
 
     4. Query the NUMA information of the system and compare it with the schedulable CPU core range of the container. The NUMA node matching the schedulable CPU core range is the affinity node of the container.
 
-        ```txt
+        ```shell
         # lscpu
         ...
         NUMA node0 CPU(s):               0-23
@@ -433,7 +435,7 @@ The following is an example YAML file for deploying a single-container Pod. The 
 
     The command output is as follows:
 
-    ![](figures/en-us_image_0000002493025082.png)
+    ![Screenshot of the lspci command output: 1002:67c7 indicates the vendor:deviceID of the Radeon GPU, which is used to query the NUMA distribution of the GPU in the next step.](figures/en-us_image_0000002493025082.png)
 
     In the preceding figure, `1002:67c7` indicates the <*vendor*>:<*device ID*>, which is used for the next query.
 
@@ -443,7 +445,7 @@ The following is an example YAML file for deploying a single-container Pod. The 
 
     The command output is as follows:
 
-    ![](figures/en-us_image_0000002525344729.png)
+    ![lspci command output screenshot for querying the GPU NUMA distribution: showing the NUMA node information of the Radeon GPU](figures/en-us_image_0000002525344729.png)
 
 ## (Optional) Uninstalling Kunpeng TAP<a name="EN-US_TOPIC_0000002493185048"></a>
 
@@ -478,7 +480,7 @@ Stop and uninstall the plugin if it is not required. Uninstall the plugin on wor
 
     If the following information is displayed, the plugin has been deleted.
 
-    ```txt
+    ```output
     Unit kunpeng-tap.service could not be found.
     ```
 
@@ -508,3 +510,10 @@ Stop and uninstall the plugin if it is not required. Uninstall the plugin on wor
 |NUMA|non-uniform memory access|
 |Kunpeng TAP|Kunpeng Topology Affinity Plugin|
 |NRI|Node Resource Interface|
+
+## Change History
+
+   | Version | Date   | Description         |
+   | -------- | ---------- | ---------------- |
+   | 01       | 2026-03-30 | This is the first official release. |
+   

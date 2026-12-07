@@ -1,8 +1,10 @@
 # Kunpeng-TAP Pcore Binding Plugin User Guide
 
-<!-- md-trans-meta sourceCommit=0d1806cc482ddad2e8b1db19de4c9f208d321266 translatedAt=2026-09-17T10:18:50.023Z pushedAt=2026-09-18T02:45:20.738Z -->
+<!-- md-trans-meta sourceCommit=bec873026cbd7110803c67ae96a0aa5e91021e91 translatedAt=2026-11-16T06:53:23.897Z pushedAt=2026-11-17T02:21:30.176Z nl=2 -->
 
-## Introduction
+This document introduces the Kunpeng-TAP Pcore Binding plugin. It explains how to deploy the plugin in DaemonSet mode, configure parameters, and check the physical core binding result for a Pod. It is intended for users who use Kata Pods in the Kata confidential container scenario.
+
+## Overview
 
 The Kunpeng-TAP Pcore Binding plugin is a physical core binding plugin provided by Kunpeng-TAP for Kata confidential containers. Kunpeng-TAP provides general-purpose topology affinity capabilities for CPUs, memory, and other container resources. On top of this, the plugin provides finer-grained physical core binding for Kata Pods. It connects to containerd through the Node Resource Interface (NRI) and consolidates the two logical CPU cores of Pods that meet the trustlist conditions onto the simultaneous multi-threading (SMT) sibling pair of a single physical core. The plugin can be deployed independently and does not depend on the Kunpeng-TAP main program.
 
@@ -301,7 +303,7 @@ done
 
 Example output:
 
-```text
+```output
 kata-clh-cpuset-scale-56b8466877-254rp 0-1
 kata-clh-cpuset-scale-56b8466877-262nc 2-3
 kata-clh-cpuset-scale-56b8466877-26kwr 4-5
@@ -384,7 +386,7 @@ END {
 
 Expected output for a successful 100-Pod test:
 
-```text
+```output
 pods 100
 unique_pairs 100
 duplicate_pairs 0

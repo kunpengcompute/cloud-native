@@ -1,22 +1,24 @@
 # Kunpeng QoS Controller User Guide
 
-<!-- md-trans-meta sourceCommit=9fd7c94e23a6aa60d2544882f494e60f3ae46551 translatedAt=2026-09-17T10:36:49.624Z pushedAt=2026-09-18T02:45:10.508Z -->
+<!-- md-trans-meta sourceCommit=cceb76ccfe151e0e5c52b00b46da46c66df4a9d3 translatedAt=2026-11-16T06:39:44.063Z pushedAt=2026-11-17T07:54:27.625Z nl=2 -->
 
-## Introduction
+This document introduces the `kunpeng-qos-controller` plugin. This plugin enables resource control policy declaration through `QoSPolicy`; creation, updates, and deletion of `resctrl` control groups on the matching nodes; and Pod process binding to the corresponding control groups, thereby implementing node-level QoS resource management and control. This document is intended for users who need to centrally manage local `resctrl` of nodes and allocate different QoS policies to Pods by service type in a Kubernetes cluster.
 
-`kunpeng-qos-controller` is a local node operator running in DaemonSet mode. After a user declares a resource control policy using `QoSPolicy`, the controller creates and configures a `resctrl` control group on the matching node, binds the pod process to the control group, and sets the container `cgroup` parameters as required. In this way, node-level QoS resource management and control are implemented.
+## Overview
+
+`kunpeng-qos-controller` is a local node operator running in DaemonSet mode. After a user declares a resource control policy using `QoSPolicy`, the controller creates and configures a `resctrl` control group on the matching node, binds the Pod process to the control group, and sets the container `cgroup` parameters as required. In this way, node-level QoS resource management and control are implemented.
 
 Its main capabilities are as follows:
 
 - Listens to `QoSPolicy` custom resources (CRs) and creates, updates, or deletes the corresponding `resctrl` control groups on the node.
-- Binds a pod to the target control group (using the pod label `qos.kunpeng.huawei.com/group`).
+- Binds a Pod to the target control group (using the Pod label `qos.kunpeng.huawei.com/group`).
 - Adjusts the resource configuration of offline workloads (`qos.kunpeng.huawei.com/workload-class=offline`) based on the interference detection result.
-- Controls `cpu.qos_level` of the group pod via the `cpu.qosLevel` field of `QoSPolicy`.
+- Controls `cpu.qos_level` of the group Pod via the `cpu.qosLevel` field of `QoSPolicy`.
 
 ## Application Scenarios
 
 - The local `resctrl` of nodes in a Kubernetes cluster needs to be managed and controlled in a unified manner.
-- Different QoS policies need to be allocated to pods based on service types (for example, offline and online tasks are isolated from each other).
+- Different QoS policies need to be allocated to Pods based on service types (for example, offline and online tasks are isolated from each other).
 - Policies need to be declared using custom resource definitions (CRDs), and the operator automatically creates control groups and delivers parameters.
 
 ## Environment Requirements<a name="EN-US_TOPIC_0000002518412470"></a>
@@ -41,7 +43,7 @@ The OS and software versions listed here have been verified. Other versions can 
 
 | Software | Version | How to Obtain |
 |--|--|--|
-| OS | openEuler 24.03 LTS SP2 | [Link](https://www.openeuler.org/en/download/#openEuler%2024.03%20LTS%20SP2) |
+|OS|openEuler 24.03 LTS SP2|[openEuler 24.03 LTS SP2 download page](https://www.openeuler.org/en/download/#openEuler%2024.03%20LTS%20SP2)|
 | Kubernetes | 1.25.16 | See [Kubernetes Deployment Guide (CentOS & openEuler)](https://www.hikunpeng.com/document/detail/en/kunpengcpfs/ecosystemEnable/Kubernetes/kunpengk8s_04_0001.html). |
 | containerd | 1.7.10 | See [Containerd Installation Guide (CentOS 8.1 and openEuler 20.03)](https://www.hikunpeng.com/document/detail/en/kunpengcpfs/ecosystemEnable/Containerd/kunpengcontainerd_03_0001.html). |
 | Docker | 18.0.9 | Install it using Yum. |
@@ -57,9 +59,9 @@ The system consists of two main Reconcilers:
   - Creates or updates `resctrl` control groups for the matching node and writes the policy to `schemata`.
   - Performs local control group clearance when deleting the policy.
 - `PodBindingReconciler`:
-  - Listens to pods.
-  - Adds a pod process to the specified control group based on the pod label `qos.kunpeng.huawei.com/group`.
-  - Writes `cpu.qos_level` to the pod container based on `cpu.qosLevel` of the target `QoSPolicy`.
+  - Listens on Pods.
+  - Adds a Pod process to the specified control group based on the Pod label `qos.kunpeng.huawei.com/group`.
+  - Writes `cpu.qos_level` to the Pod container based on `cpu.qosLevel` of the target `QoSPolicy`.
 
 In the current implementation, `QoSPolicy.metadata.name` and the `resctrl` control group name are the same.
 
@@ -121,7 +123,7 @@ kubectl -n qos-system get pod -l app=qos-controller -o wide
 kubectl -n qos-system logs -l app=qos-controller --tail=200
 ```
 
-The possible command output is as follows. The status of `qos-controller` is `Running`, and no error is reported in the log.
+The possible command output is as follows. The status of `qos-controller` is `Running`, and no error is reported in the log.  
 ![Figure: Checking the running status](figures/docs_images_kunpeng_qos_controller_deploy.png)
 
 ## (Optional) Local Debugging and Running
@@ -145,15 +147,15 @@ export NODE_NAME=<Your_node_name>
 | Field| Meaning| Range/Default Value| Description|
 |---------|---------|---------|---------|
 | `spec.nodeSelector` | Nodes where the policy takes effect.| Map (optional)| The policy is applied only to the nodes with matched node labels.|
-| `spec.mb.hdl` | MBHDL switch.| 0–1. The default value is `1`.| Generally, `1` indicates that the function is enabled.|
-| `spec.mb.pri` | Memory bandwidth (MB) priority.| 0–7. The default value is `3`.| A larger value indicates a higher priority.|
+| `spec.mb.hdl` | Memory bandwidth (MB) switch.| 0–1. The default value is `1`.| Generally, `1` indicates that the function is enabled.|
+| `spec.mb.pri` | MB priority.| 0–7. The default value is `3`.| A larger value indicates a higher priority.|
 | `spec.mb.min` | Minimum MB guarantee ratio.| 0–100. The default value is `0`.| Presented in percentages.|
 | `spec.mb.max` | Maximum MB limit ratio.| 0–100. The default value is `100`.| Presented in percentages.|
 | `spec.l3.pri` | L3 priority.| 0–3. The default value is `0`.| Controls the L3 priority.|
 | `spec.l3.min` | Minimum L3 guarantee ratio.| 0–100. The default value is `0`.| Presented in percentages.|
 | `spec.l3.max` | Maximum L3 limit ratio.| 0–100. The default value is `100`.| Presented in percentages.|
 | `spec.l3.ways` | Number of allocated cache ways.| ≥ 1| The upper limit is determined by node hardware.|
-| `spec.cpu.qosLevel` | Pod CPU QoS level.| `-1`/`0`/`1`. The default value is `0`.| `cpu.qos_level` written to the pod in the group. The value <code>-1</code> indicates a low priority, <code>0</code> indicates the default priority, and <code>1</code> indicates a high priority.|
+| `spec.cpu.qosLevel` | Pod CPU QoS level.| `-1`/`0`/`1`. The default value is `0`.| `cpu.qos_level` written to the Pod in the group. The value <code>-1</code> indicates a low priority, <code>0</code> indicates the default priority, and <code>1</code> indicates a high priority.|
 
 ### Example: Creating QoSPolicy
 
@@ -195,7 +197,7 @@ kubectl edit qospolicy offline-small
 
 You can modify the corresponding fields (such as `mb.max`, `l3.ways`, and `cpu.qosLevel`) under `spec` on the editing page, save the modification, and exit to trigger the update.
 
-An example command output is as follows:
+An example command output is as follows:  
 ![Figure: Example of modifying QoSPolicy using kubectl edit](figures/docs_images_kunpeng_qos_controller_update_resctrl.png)
 In this example, `mb.max` is changed from `60` to `50`, and `l3.ways` is changed from `4` to `1`.
 > NOTE: `cpu.qos_level` can be modified only once. The default value is `0`. The value can be changed from `0` to `-1` or from `0` to `1`. However, the value cannot be changed after being set.
@@ -208,7 +210,7 @@ POD=$(kubectl -n qos-system get pod -l app=qos-controller -o name | head -n1)
 kubectl -n qos-system exec -it "${POD#pod/}" -- cat /sys/fs/resctrl/offline-small/schemata
 ```
 
-The possible command output is as follows. You can see that `mb.max` and `l3.ways` in the CR have been updated to `50` and `1`, respectively, and the values in `schemata` of the `resctrl` control group have been updated accordingly.
+The possible command output is as follows. You can see that `mb.max` and `l3.ways` in the CR have been updated to `50` and `1`, respectively, and the values in `schemata` of the `resctrl` control group have been updated accordingly.  
 ![Figure: Verifying the update](figures/docs_images_kunpeng_qos_controller_update_ensure.png)
 
 ## Adding a Pod to a Specified Control Group
@@ -217,7 +219,7 @@ The possible command output is as follows. You can see that `mb.max` and `l3.way
 
 - `QoSPolicy.metadata.name = offline-small`
 - The control group directory is `/sys/fs/resctrl/offline-small`.
-- The pod label `qos.kunpeng.huawei.com/group` must be the same as the policy name.
+- The Pod label `qos.kunpeng.huawei.com/group` must be the same as the policy name.
 
 ### Example: Creating a Pod with the group Label
 
@@ -253,7 +255,7 @@ kubectl -n qos-system exec -it "${POD#pod/}" -- cat /sys/fs/resctrl/offline-smal
 ```
 
 The possible command output is as follows. You can see that there is a corresponding `pid` in `tasks` of the `offline-small` control group, indicating that `offline-small-nginx` has been added to the `offline-small` control group.  
-![Figure: Verification](figures/docs_images_kunpeng_qos_controller_pod_join_resctrl.png)
+![Terminal output for verifying that a pod has joined a control group, showing the pid of the offline-small-nginx process in the tasks file](figures/docs_images_kunpeng_qos_controller_pod_join_resctrl.png)
 
 #### Checking Whether qos_level Is Correctly Set for a Pod
 
@@ -262,7 +264,7 @@ kubectl exec -it offline-small-nginx -- cat /sys/fs/cgroup/cpu/cpu.qos_level
 ```
 
 The possible command output is as follows. `cpu.qos_level` of `offline-small-nginx` is `-1`, indicating that `offline-small-nginx` has been added to the `offline-small` control group.  
-![Figure: Verification](figures/docs_images_kunpeng_qos_controller_pod_qos_level.png)
+![Terminal output for verifying the cpu.qos_level value, showing that the cpu.qos_level of offline-small-nginx is -1](figures/docs_images_kunpeng_qos_controller_pod_qos_level.png)
 
 ## Interference Detection
 
@@ -326,14 +328,14 @@ kubectl apply -f \
 kubectl -n qos-system rollout status daemonset/qos-controller
 ```
 
-This manifest runs the following two containers in the `qos-controller` pod on each node:
+This manifest runs the following two containers in the `qos-controller` Pod on each node:
 
 | Container | Function |
 |---------|---------|
-| `qos-controller` | Collects online pod information, obtains the interference cause, and adjusts offline services based on the detection result. |
-| `interference-agent` | Monitors online pods, analyzes node interference, and returns the interference cause through a local HTTP interface. |
+| `qos-controller` | Collects online Pod information, obtains the interference cause, and adjusts offline services based on the detection result. |
+| `interference-agent` | Monitors online Pods, analyzes node interference, and returns the interference cause through a local HTTP interface. |
 
-The manifest enables the interference detection and processing feature and configures the controller to interact with the interference-detection agent in the same pod through `http://127.0.0.1:18080`. Therefore, you do not need to manually add startup parameters.
+The manifest enables the interference detection and processing feature and configures the controller to interact with the interference-detection agent in the same Pod through `http://127.0.0.1:18080`. Therefore, you do not need to manually add startup parameters.
 
 After the deployment is complete, confirm that both containers are in the ready state.
 
@@ -345,14 +347,14 @@ kubectl -n qos-system get pods -l app=qos-controller \
 
 ### Identifying Online and Offline Pods
 
-Use the pod label `qos.kunpeng.huawei.com/workload-class` to identify the workload type.
+Use the Pod label `qos.kunpeng.huawei.com/workload-class` to identify the workload type.
 
 | Label Value | Function |
 |---------|------|
-| `online` | The controller collects the cgroup path of this pod and sends it to the interference-detection agent as the interference detection target. |
-| `offline` | After interference is detected, the controller adjusts the offline QoS policy of the node to which this pod belongs. |
+| `online` | The controller collects the cgroup path of this Pod and sends it to the interference-detection agent as the interference detection target. |
+| `offline` | After interference is detected, the controller adjusts the offline QoS policy of the node to which this Pod belongs. |
 
-Online pod example:
+Online Pod example:
 
 ```yaml
 apiVersion: v1
@@ -367,7 +369,7 @@ spec:
     image: nginx:1.25
 ```
 
-Offline pod example:
+Offline Pod example:
 
 ```yaml
 apiVersion: v1
@@ -382,7 +384,7 @@ spec:
     image: nginx:1.25
 ```
 
-You can also add labels to pods that have already been created.
+You can also add labels to Pods that have already been created.
 
 ```bash
 kubectl label pod online-nginx qos.kunpeng.huawei.com/workload-class=online
@@ -391,19 +393,19 @@ kubectl label pod offline-nginx qos.kunpeng.huawei.com/workload-class=offline
 
 ### Interference Detection and Processing Flow
 
-> Description: Interference detection is an independent function. Deploying the interference-detection agent, collecting online pod information, and obtaining interference causes do not depend on `cpu.qos_level`, nor do they require configuring `xint` or enabling the `SMT_TAG_PULL` scheduling feature. It is necessary to meet the kernel version and scheduling feature requirements described earlier only when `cpu.qosLevel` is used to adjust the CPU priority of offline pods.
+> NOTE: Interference detection is an independent function. Deploying the interference-detection agent, collecting online Pod information, and obtaining interference causes do not depend on `cpu.qos_level`, nor do they require configuring `xint` or enabling the `SMT_TAG_PULL` scheduling feature. It is necessary to meet the kernel version and scheduling feature requirements described earlier only when `cpu.qosLevel` is used to adjust the CPU priority of offline Pods.
 
 The interference detection and processing flow is as follows:
 
-1. The controller collects the pods on the local node that are in the `Running` state and carry the `online` label, and periodically sends their cgroup paths to the interference-detection agent.
+1. The controller collects the Pods on the local node that are in the `Running` state and carry the `online` label, and periodically sends their cgroup paths to the interference-detection agent.
 2. The controller periodically obtains the interference causes of the local node from the agent.
 3. The controller maps the agent's raw interference causes to CPU, memory bandwidth, or L3 interference.
-4. After the plugin is deployed, it creates a QoS policy named `qos-dynamic-offline-<node-name>` to control the resource allocation of offline pods.
-5. After interference is detected, the controller updates the `qos-dynamic-offline-<node-name>` QoS policy of the local node and applies the adjustment result to the pods carrying the `offline` label.
+4. After the plugin is deployed, it creates a QoS policy named `qos-dynamic-offline-<node-name>` to control the resource allocation of offline Pods.
+5. After interference is detected, the controller updates the `qos-dynamic-offline-<node-name>` QoS policy of the local node and applies the adjustment result to the Pods carrying the `offline` label.
 
 > If you need to clean up the `qos-dynamic-offline-<node-name>` control group, you can manually delete the control group in the `/sys/fs/resctrl` directory after uninstalling the plugin.
 
-Online pods are the targets of interference detection, and their resource configuration is not adjusted by this function. What is actually adjusted is the resource configuration of the pods carrying the `offline` label on the same node. The handling of each type of interference is as follows:
+Online Pods are the targets of interference detection, and their resource configuration is not adjusted by this function. What is actually adjusted is the resource configuration of the Pods carrying the `offline` label on the same node. The handling of each type of interference is as follows:
 
 | Raw Cause from the Agent | Classification from the Controller | Handling for Offline Pods |
 |---------|---------|---------|
@@ -486,7 +488,7 @@ You are advised to uninstall service resources and then control-plane resources 
     kubectl delete -f config/kunpeng-qos-controller-config/samples/qospolicy-examples-v1alpha1.yaml
     ```
 
-2. (Optional) Clear service pods that use QoS.
+2. (Optional) Clear service Pods that use QoS.
 
     ```bash
     kubectl delete -f config/kunpeng-qos-controller-config/samples/pod-examples-for-qospolicy-v1alpha1.yaml
@@ -513,7 +515,7 @@ You are advised to uninstall service resources and then control-plane resources 
     ```
 
     The possible command output is as follows. If the corresponding resources cannot be found, the resources have been successfully cleared.  
-    ![Figure: Verification result](figures/docs_images_kunpeng_qos_controller_clean.png)
+    ![Terminal output for verifying the clearance result after uninstallation, showing that the qospolicy object cannot be queried and offline-small does not exist in the resctrl directory](figures/docs_images_kunpeng_qos_controller_clean.png)
 
     NOTE: If CRDs have been deleted, `kubectl get qospolicy` may display a message indicating that the resource type does not exist, which is expected.
 
