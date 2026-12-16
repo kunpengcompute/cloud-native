@@ -242,29 +242,39 @@ CubeSandbox默认使用`192.168.0.0/18`分配沙箱IP。该网段不能与宿主
       "https://github.com/TencentCloud/CubeSandbox/releases/download/${CUBE_VERSION}/cube-sandbox-one-click-${CUBE_VERSION}-arm64.tar.gz"
     ```
 
-2. 检查压缩包是否可正常读取，并立即查看命令返回值。
+2. 校验安装包的SHA256值。
+
+    在[CubeSandbox v0.5.1官方发布信息](https://api.github.com/repos/TencentCloud/CubeSandbox/releases/tags/v0.5.1)的`assets`列表中找到`cube-sandbox-one-click-v0.5.1-arm64.tar.gz`。`digest`字段中`sha256:`后的值即为以下命令使用的期望值。
+
+    ```bash
+    echo "78a49aea514532d43975b028fbd489044fadf321842076e4f6184023d1953d70  cube-sandbox-one-click-${CUBE_VERSION}-arm64.tar.gz" | sha256sum -c -
+    ```
+
+    仅在校验通过后继续。若SHA256值不一致或校验命令执行失败，立即停止安装，不要解压安装包或执行`install.sh`。
+
+3. 执行解压前的结构检查，并立即查看命令返回值。
 
     ```bash
     tar -tzf "cube-sandbox-one-click-${CUBE_VERSION}-arm64.tar.gz" >/dev/null
     echo $?
     ```
 
-    返回值为`0`表示归档读取检查通过；非`0`表示检查失败，应根据错误信息重新下载或排查文件问题，通过检查后再解压。`echo $?`必须紧接在`tar`命令之后执行，中间不要插入其他命令；不能仅凭没有错误输出判断检查通过。
+    返回值为`0`表示结构检查通过。若返回值非`0`，请根据错误信息排查文件问题。重新下载安装包后，须重新校验SHA256值并检查归档结构，两项检查都通过后再解压。`echo $?`必须紧接在`tar`命令之后执行，中间不要插入其他命令；不能仅凭没有错误输出判断检查通过。
 
-3. 解压安装包。
+4. 解压安装包。
 
     ```bash
     tar -xzf "cube-sandbox-one-click-${CUBE_VERSION}-arm64.tar.gz"
     ```
 
-4. 进入安装目录并审核安装脚本。
+5. 进入安装目录并审核安装脚本。
 
     ```bash
     cd "cube-sandbox-one-click-${CUBE_VERSION}-arm64"
     less install.sh
     ```
 
-5. 执行安装并保存日志。
+6. 执行安装并保存日志。
 
     ```bash
     set -o pipefail
