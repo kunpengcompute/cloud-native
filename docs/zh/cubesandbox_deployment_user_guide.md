@@ -239,28 +239,38 @@ CubeSandbox默认使用`192.168.0.0/18`分配沙箱IP。该网段不能与宿主
       "https://github.com/TencentCloud/CubeSandbox/releases/download/${CUBE_VERSION}/cube-sandbox-one-click-${CUBE_VERSION}-arm64.tar.gz"
     ```
 
-2. 检查压缩包是否完整。
+2. 校验安装包的SHA256值。
+
+    在[CubeSandbox v0.5.1官方发布信息](https://api.github.com/repos/TencentCloud/CubeSandbox/releases/tags/v0.5.1)的`assets`列表中找到`cube-sandbox-one-click-v0.5.1-arm64.tar.gz`。以下命令中的期望值取自该文件的`digest`字段，已去掉`sha256:`前缀。更改`CUBE_VERSION`时，须同步更新为对应版本ARM64安装包的期望值。
 
     ```bash
-    tar -tzf "cube-sandbox-one-click-${CUBE_VERSION}-arm64.tar.gz" >/dev/null && echo 'archive is valid'
+    echo "78a49aea514532d43975b028fbd489044fadf321842076e4f6184023d1953d70  cube-sandbox-one-click-${CUBE_VERSION}-arm64.tar.gz" | sha256sum -c -
     ```
 
-    期望命令退出码为`0`并输出`archive is valid`；若输出`unexpected EOF`或解压报错，说明压缩包下载不完整，需重新下载。
+    仅在校验通过后继续。若SHA256值不一致或校验命令执行失败，立即停止安装，不要解压安装包或执行`install.sh`。
 
-3. 解压安装包。
+3. 执行解压前的结构检查。
+
+    ```bash
+    tar -tzf "cube-sandbox-one-click-${CUBE_VERSION}-arm64.tar.gz" >/dev/null && echo 'archive structure checked'
+    ```
+
+    仅在输出`archive structure checked`后解压。若检查失败，请重新下载安装包，再次校验SHA256值并检查归档结构。
+
+4. 解压安装包。
 
     ```bash
     tar -xzf "cube-sandbox-one-click-${CUBE_VERSION}-arm64.tar.gz"
     ```
 
-4. 进入安装目录并审核安装脚本。重点确认：默认安装路径为`/usr/local/services/cubetoolbox`、镜像仓库地址受`MIRROR=cn`控制、默认沙箱网段（`CUBE_SANDBOX_NETWORK_CIDR`）与当前环境无冲突、无非预期的外部下载或高危系统修改。
+5. 进入安装目录并审核安装脚本。重点确认：默认安装路径为`/usr/local/services/cubetoolbox`、镜像仓库地址受`MIRROR=cn`控制、默认沙箱网段（`CUBE_SANDBOX_NETWORK_CIDR`）与当前环境无冲突、无非预期的外部下载或高危系统修改。
 
     ```bash
     cd "cube-sandbox-one-click-${CUBE_VERSION}-arm64"
     less install.sh
     ```
 
-5. 执行安装并保存日志。
+6. 执行安装并保存日志。
 
     ```bash
     set -o pipefail
@@ -1261,16 +1271,7 @@ uname -r
 
     期望`uname -m`输出`aarch64`，二进制架构包含`ARM aarch64`（若显示`x86-64`说明下载了错误架构的安装包）。
 
-2. 重新下载文件名包含`arm64`的对应版本安装包并重新安装：
-
-    ```bash
-    export CUBE_VERSION=v0.5.1
-    curl -fLO \
-      "https://github.com/TencentCloud/CubeSandbox/releases/download/${CUBE_VERSION}/cube-sandbox-one-click-${CUBE_VERSION}-arm64.tar.gz"
-    tar -xzf "cube-sandbox-one-click-${CUBE_VERSION}-arm64.tar.gz"
-    cd "cube-sandbox-one-click-${CUBE_VERSION}-arm64"
-    MIRROR=cn ./install.sh
-    ```
+2. 按照[获取并安装ARM64版本](#获取并安装arm64版本)重新下载文件名包含`arm64`的安装包。SHA256校验和归档结构检查均通过后，再解压并重新安装。
 
 #### KVM不可用
 
