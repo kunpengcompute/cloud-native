@@ -241,28 +241,38 @@ Obtain and install the CubeSandbox AArch64 version according to the following st
       "https://github.com/TencentCloud/CubeSandbox/releases/download/${CUBE_VERSION}/cube-sandbox-one-click-${CUBE_VERSION}-arm64.tar.gz"
     ```
 
-2. Check the integrity of the package.
+2. Verify the SHA256 checksum of the installation package.
+
+    Find `cube-sandbox-one-click-v0.5.1-arm64.tar.gz` in the `assets` list of the [official CubeSandbox v0.5.1 release](https://api.github.com/repos/TencentCloud/CubeSandbox/releases/tags/v0.5.1). The command below uses the value of the file's `digest` field without the `sha256:` prefix. If you change `CUBE_VERSION`, update the checksum to match the ARM64 package for that release.
 
     ```bash
-    tar -tzf "cube-sandbox-one-click-${CUBE_VERSION}-arm64.tar.gz" >/dev/null && echo 'archive is valid'
+    echo "78a49aea514532d43975b028fbd489044fadf321842076e4f6184023d1953d70  cube-sandbox-one-click-${CUBE_VERSION}-arm64.tar.gz" | sha256sum -c -
     ```
 
-    The command is expected to exit with a code of `0` and an output of `archive is valid`; if the output is `unexpected EOF` or an extraction error occurs, the compressed package downloaded is incomplete and must be downloaded again.
+    Continue only if verification succeeds. If the checksum differs or the command fails, stop the installation. Do not extract the package or run `install.sh`.
 
-3. Extract the installation package.
+3. Check the archive structure before extraction.
+
+    ```bash
+    tar -tzf "cube-sandbox-one-click-${CUBE_VERSION}-arm64.tar.gz" >/dev/null && echo 'archive structure checked'
+    ```
+
+    Extract the package only if the command prints `archive structure checked`. If the check fails, download the package again and repeat both checks, starting with SHA256 verification.
+
+4. Extract the installation package.
 
     ```bash
     tar -xzf "cube-sandbox-one-click-${CUBE_VERSION}-arm64.tar.gz"
     ```
 
-4. Enter the installation directory and review the installation script. Confirm that the default installation path is `/usr/local/services/cubetoolbox`, the image repository address is controlled by `MIRROR=cn`, the default sandbox network segment (`CUBE_SANDBOX_NETWORK_CIDR`) does not conflict with the current environment, and there are no unexpected external downloads or high-risk system modifications.
+5. Enter the installation directory and review the installation script. Confirm that the default installation path is `/usr/local/services/cubetoolbox`, the image repository address is controlled by `MIRROR=cn`, the default sandbox network segment (`CUBE_SANDBOX_NETWORK_CIDR`) does not conflict with the current environment, and there are no unexpected external downloads or high-risk system modifications.
 
     ```bash
     cd "cube-sandbox-one-click-${CUBE_VERSION}-arm64"
     less install.sh
     ```
 
-5. Perform installation and save the log.
+6. Perform installation and save the log.
 
     ```bash
     set -o pipefail
@@ -1263,16 +1273,7 @@ This section describes a snapshot correctness constraint; it is not a performanc
 
     The expected `uname -m` output is `aarch64`, and the binary architecture includes `ARM aarch64` (if `x86-64` is displayed, an installation package of the wrong architecture was downloaded).
 
-2. Re-download the installation package of the corresponding version whose file name includes `arm64` and reinstall it.
-
-    ```bash
-    export CUBE_VERSION=v0.5.1
-    curl -fLO \
-      "https://github.com/TencentCloud/CubeSandbox/releases/download/${CUBE_VERSION}/cube-sandbox-one-click-${CUBE_VERSION}-arm64.tar.gz"
-    tar -xzf "cube-sandbox-one-click-${CUBE_VERSION}-arm64.tar.gz"
-    cd "cube-sandbox-one-click-${CUBE_VERSION}-arm64"
-    MIRROR=cn ./install.sh
-    ```
+2. Follow [Obtaining and Installing the AArch64 Version](#obtaining-and-installing-the-aarch64-version) to download the package with `arm64` in its name. Verify the SHA256 checksum and check the archive structure before extracting and reinstalling the package.
 
 #### KVM Unavailable
 
